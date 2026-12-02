@@ -93,7 +93,7 @@ class PinState:
         average: ArrayLike,
         doppler: ArrayLike,
         surface_heat_rate: ArrayLike,
-    ):
+    ) -> None:
         self.profile = np.asarray(profile, dtype=float)
         self.clad_inner = np.asarray(clad_inner, dtype=float)
         self.clad_outer = np.asarray(clad_outer, dtype=float)
@@ -192,7 +192,7 @@ class PinConduction:
         clad_density: float | None = None,
         fuel_heat_capacity: float | Callable[[np.ndarray], np.ndarray] | None = None,
         clad_heat_capacity: float | Callable[[np.ndarray], np.ndarray] | None = None,
-    ):
+    ) -> None:
         if n_rings < 1:
             raise InputError(f"the pellet needs at least one ring, got {n_rings}")
         if not 0.0 <= doppler_weight <= 1.0:
@@ -397,7 +397,13 @@ class PinConduction:
         )
         return fuel + clad
 
-    def _state(self, profile, clad_inner, clad_outer, surface_heat_rate) -> PinState:
+    def _state(
+        self,
+        profile: np.ndarray,
+        clad_inner: np.ndarray,
+        clad_outer: np.ndarray,
+        surface_heat_rate: np.ndarray,
+    ) -> PinState:
         average = self._volume_average(profile)
         doppler = (
             self.doppler_weight * profile[:, -1]
@@ -422,14 +428,28 @@ class PinConduction:
         )
         return self.clad_density * self._clad_heat_capacity(average) * area
 
-    def _pellet_outflow(self, profile, rate, previous, dt, unknowns) -> np.ndarray:
+    def _pellet_outflow(
+        self,
+        profile: np.ndarray,
+        rate: np.ndarray,
+        previous: PinState,
+        dt: float,
+        unknowns: np.ndarray,
+    ) -> np.ndarray:
         """Heat crossing the pellet surface per unit length, W/m."""
         rings = 0.5 * (profile[:, :-1] + profile[:, 1:])
         old = 0.5 * (previous.profile[:, :-1] + previous.profile[:, 1:])
         stored = (self._ring_capacity(unknowns) * (rings - old)).sum(axis=1) / dt
         return rate - stored
 
-    def _step_residual(self, frozen, rate, bulk, previous, dt):
+    def _step_residual(
+        self,
+        frozen: np.ndarray,
+        rate: np.ndarray,
+        bulk: np.ndarray,
+        previous: PinState,
+        dt: float,
+    ) -> Callable[[np.ndarray], np.ndarray]:
         """Build the affine step residual with properties frozen at ``frozen``.
 
         Returns a callable mapping candidate temperatures of shape
@@ -452,7 +472,7 @@ class PinConduction:
         gap_area = 2.0 * np.pi * self.pins.fuel_radius
         film_area = 2.0 * np.pi * self.pins.clad_outer_radius
 
-        def residual(candidate):
+        def residual(candidate: np.ndarray) -> np.ndarray:
             profile = candidate[:, :n_boundaries]
             clad_inner = candidate[:, -2]
             clad_outer = candidate[:, -1]
@@ -485,7 +505,9 @@ class PinConduction:
         return residual
 
     @staticmethod
-    def _affine_correction(residual, around: np.ndarray) -> np.ndarray:
+    def _affine_correction(
+        residual: Callable[[np.ndarray], np.ndarray], around: np.ndarray
+    ) -> np.ndarray:
         """Return the change from ``around`` that zeroes an affine residual.
 
         The matrix is read off column by column from unit perturbations,
@@ -550,7 +572,9 @@ class PinConduction:
         )
 
 
-def _checked_property(name: str, value) -> Callable[[np.ndarray], np.ndarray]:
+def _checked_property(
+    name: str, value: float | Callable[[np.ndarray], np.ndarray]
+) -> Callable[[np.ndarray], np.ndarray]:
     """Wrap a constant or a correlation into one callable, validating it."""
     if callable(value):
         return value
@@ -562,7 +586,9 @@ def _checked_property(name: str, value) -> Callable[[np.ndarray], np.ndarray]:
     )
 
 
-def _checked_rates(linear_heat_rate, coolant_temperature):
+def _checked_rates(
+    linear_heat_rate: ArrayLike, coolant_temperature: ArrayLike
+) -> tuple[np.ndarray, np.ndarray]:
     """Validate a heat rate and coolant temperature pair, returning arrays."""
     rate = np.asarray(linear_heat_rate, dtype=float)
     bulk = np.asarray(coolant_temperature, dtype=float)
