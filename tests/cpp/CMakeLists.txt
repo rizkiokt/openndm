@@ -7,7 +7,10 @@ FetchContent_Declare(
   GIT_TAG v3.5.2
   GIT_SHALLOW TRUE
 )
+set(OPENNDM_INSTRUMENTED_CXX_FLAGS "${CMAKE_CXX_FLAGS}")
+string(REPLACE "--coverage" "" CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS}")
 FetchContent_MakeAvailable(Catch2)
+set(CMAKE_CXX_FLAGS "${OPENNDM_INSTRUMENTED_CXX_FLAGS}")
 
 add_executable(openndm_tests
   test_matrix.cpp
