@@ -6,6 +6,8 @@ All notable changes to OpenNDM are recorded here. The format follows
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-03
+
 ### Added
 
 - **Loading pattern mutation by position label** (FR-OPT-7, #158).
@@ -42,6 +44,16 @@ All notable changes to OpenNDM are recorded here. The format follows
   dependence, so the deck branches it on a 5% absorption swing of its own; the
   time is the case the requirement names and the eigenvalue is not an IAEA
   number. NFR-PERF-4 is still blocked on adaptive time stepping.
+- Eight documented module constants are now in their modules' `__all__`, and
+  so on the API reference page.
+
+### Changed
+
+- **Invalid input to `Geometry`, `Settings` and `XSLibrary.extrapolation`
+  raises `InputError`**, as the rest of the package does (#134). It was a bare
+  `ValueError`. `InputError` derives from `OpenNDMError`, not `ValueError`, so
+  code catching `ValueError` around these calls must catch `InputError`
+  instead. Messages are unchanged.
 
 ### Fixed
 
@@ -54,6 +66,15 @@ All notable changes to OpenNDM are recorded here. The format follows
   thermal-hydraulics the right power shape: A2's peak centreline temperature
   moves from +83 K to -8 K against the reference, F_Q from +9.1% to +3.8%,
   and the critical boron from -1.7 to -0.8 ppm.
+
+### Documentation
+
+- The theory manual gains the steady channel energy balance, the two-phase
+  closure, steady pin conduction and the Doppler temperature (§12a–c),
+  transient pin conduction (§13) and the transient with feedback (§14).
+- Every public module, class and function carries a numpy-convention
+  docstring with shapes and units, enforced by ruff's `D` rules, and every
+  public signature is annotated.
 
 ## [0.3.0] - 2026-09-29
 
@@ -1004,7 +1025,8 @@ Recorded with rationale in `docs/architecture.md`. The substantive ones:
 pybind11 instead of a ctypes-called C API; a purpose-built 7-point sparse
 structure instead of Eigen; numpy views through pybind11 instead of xtensor.
 
-[Unreleased]: https://github.com/rizkiokt/openndm/compare/v0.3.0...HEAD
+[Unreleased]: https://github.com/rizkiokt/openndm/compare/v0.4.0...HEAD
+[0.4.0]: https://github.com/rizkiokt/openndm/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/rizkiokt/openndm/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/rizkiokt/openndm/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/rizkiokt/openndm/releases/tag/v0.1.0
