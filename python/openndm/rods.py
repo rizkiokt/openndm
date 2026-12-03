@@ -260,7 +260,13 @@ class ControlRods:
             self._nodes[name] = nodes
             active = covered & (mapping >= 0)
 
-            def _per_plane(values, active=active, ny=ny, nx=nx, nz=nz):
+            def _per_plane(
+                values: np.ndarray,
+                active: np.ndarray = active,
+                ny: int = ny,
+                nx: int = nx,
+                nz: int = nz,
+            ) -> np.ndarray:
                 return np.repeat(values, ny * nx).reshape(nz, ny, nx)[active]
 
             self._centres[name] = _per_plane(centres)
@@ -565,7 +571,13 @@ class ControlRods:
             reference_k=float(reference_k),
         )
 
-    def _solve_at(self, model, state, cusping: bool, warm_start: bool) -> float:
+    def _solve_at(
+        self,
+        model: Model,
+        state: Mapping[str, float | None],
+        cusping: bool,
+        warm_start: bool,
+    ) -> float:
         self.insert(state)
         model.refresh()
         wants_cusping = cusping and any(
@@ -575,7 +587,9 @@ class ControlRods:
             return self.converge_cusping(model, warm_start=warm_start).k_eff
         return model.solve(warm_start=warm_start).k_eff
 
-    def _tip_height_at(self, state, bank: str | None) -> float:
+    def _tip_height_at(
+        self, state: Mapping[str, float | None], bank: str | None
+    ) -> float:
         if bank is not None:
             return self._banks[bank].tip_height(state[bank])
         heights = [
@@ -585,7 +599,9 @@ class ControlRods:
         ]
         return min(heights) if heights else float(np.sum(self._geometry.dz))
 
-    def _partial_plane(self, bank: ControlRodBank, steps):
+    def _partial_plane(
+        self, bank: ControlRodBank, steps: float | None
+    ) -> tuple[int, float] | None:
         """Plane holding the rod tip and the share of it the rod occupies."""
         if steps is None:
             return None
@@ -725,7 +741,13 @@ class ControlRods:
                 f"{sorted(bank.rodded)}"
             ) from None
 
-    def _write_cusp_compositions(self, bank, base, partial, fraction) -> None:
+    def _write_cusp_compositions(
+        self,
+        bank: ControlRodBank,
+        base: np.ndarray,
+        partial: np.ndarray,
+        fraction: np.ndarray,
+    ) -> None:
         """Homogenise the rodded and unrodded halves of each partial node.
 
         Every column of a bank shares one tip height and one axial mesh, so
@@ -755,12 +777,12 @@ class ControlRods:
 
 
 def _homogenise(
-    library,
+    library: XSLibrary,
     unrodded: int,
     rodded: int,
     rodded_fraction: float,
     flux: tuple[np.ndarray, np.ndarray] | None = None,
-):
+) -> dict[str, np.ndarray]:
     """Weight two compositions into one, for the node holding the rod tip.
 
     ``rodded_fraction`` is the share of the node the rod occupies.
@@ -799,7 +821,7 @@ def _homogenise(
         w_un = np.where(total > 0.0, w_un / total, volume_un)
         w_rod = np.where(total > 0.0, w_rod / total, volume_rod)
 
-    def mix(field):
+    def mix(field: str) -> np.ndarray:
         """Weight one field of the two compositions together.
 
         A scattering matrix is weighted by the flux of the group the transfer
