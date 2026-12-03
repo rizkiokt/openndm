@@ -51,12 +51,13 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
+        # The oldest and newest supported Python with gcc and OpenMP, and
+        # clang, which finds no OpenMP on the runner and so covers the
+        # single-threaded build.
         include:
           - { os: ubuntu-latest, compiler: gcc, python: "3.10" }
-          - { os: ubuntu-latest, compiler: gcc, python: "3.12" }
           - { os: ubuntu-latest, compiler: gcc, python: "3.13" }
           - { os: ubuntu-latest, compiler: clang, python: "3.12" }
-          - { os: macos-latest, compiler: clang, python: "3.12" }
     steps:
       - uses: actions/checkout@v7
 
@@ -65,7 +66,6 @@ jobs:
           python-version: ${{ matrix.python }}
 
       - name: Select the compiler
-        if: runner.os == 'Linux'
         run: |
           if [ "${{ matrix.compiler }}" = "clang" ]; then
             echo "CC=clang"  >> "$GITHUB_ENV"
@@ -74,12 +74,6 @@ jobs:
             echo "CC=gcc"  >> "$GITHUB_ENV"
             echo "CXX=g++" >> "$GITHUB_ENV"
           fi
-
-      - name: Install OpenMP for AppleClang
-        if: runner.os == 'macOS'
-        run: |
-          brew install libomp
-          echo "OpenMP_ROOT=$(brew --prefix libomp)" >> "$GITHUB_ENV"
 
       - name: Build and install
         run: pip install -v '.[dev]'
@@ -90,6 +84,31 @@ jobs:
       - name: Verify the analytic benchmark
         working-directory: benchmarks/analytic
         run: python run.py
+
+  macos:
+    name: macos-latest / clang / py3.12
+    runs-on: macos-latest
+    # Not on pull requests and not part of the required check: macOS runners
+    # are scarce enough that a PR job has sat unassigned until GitHub
+    # cancelled it. A macOS break still shows on main, and in the wheel build.
+    if: github.event_name != 'pull_request'
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+
+      - name: Install OpenMP for AppleClang
+        run: |
+          brew install libomp
+          echo "OpenMP_ROOT=$(brew --prefix libomp)" >> "$GITHUB_ENV"
+
+      - name: Build and install
+        run: pip install -v '.[dev]'
+
+      - name: Python tests
+        run: pytest tests/python -q --durations=10
 
   cpp-tests:
     name: C++ unit tests and coverage
@@ -280,13 +299,14 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Install pandoc
-        run: |
-          # nbsphinx shells out to pandoc to convert the notebooks' markdown
-          # cells. It is a system binary, so it is absent here even though a
-          # virtualenv on a developer machine usually finds one on PATH.
-          sudo apt-get update -qq
-          sudo apt-get install -y pandoc
+      # nbsphinx shells out to pandoc to convert the notebooks' markdown
+      # cells. It is a system binary, so it is absent here even though a
+      # virtualenv on a developer machine usually finds one on PATH. Taken
+      # from pandoc's release rather than apt, whose mirror once took 9 min
+      # to serve it.
+      - uses: pandoc/actions/setup@v1.1.1
+        with:
+          version: 3.7.0.2
 
       - name: Install the docs toolchain
         run: pip install -r docs/requirements.txt
