@@ -10,8 +10,8 @@ type: software
 license: MIT
 repository-code: "https://github.com/rizkiokt/openndm"
 url: "https://openndm.readthedocs.io"
-version: 0.3.0
-date-released: "2026-09-29"
+version: 0.4.0
+date-released: "2026-12-03"
 keywords:
   - nuclear engineering
   - reactor physics
