@@ -104,6 +104,42 @@ cannot drift apart.
 
 ---
 
+### 2.5 Rotated assemblies
+
+A composition's discontinuity factors are generated for one orientation of the
+assembly. The same assembly loaded at a position turned a quarter turn
+presents different faces to its neighbours, so the factor the lattice reads on
+a face is not the one stored against that face index (FR-OPT-7).
+
+Faces are numbered $0$ to $5$ in the order $-x, +x, -y, +y, -z, +z$. A quarter
+turn counter-clockwise about $+z$ carries the assembly's $+x$ face onto the
+lattice's $+y$ direction, $+y$ onto $-x$, $-x$ onto $-y$ and $-y$ onto $+x$,
+so the factor the lattice reads on face $m$ is the one the unrotated assembly
+carried on face $\sigma(m)$, with
+
+$$ \sigma(0) = 3, \quad \sigma(1) = 2, \quad \sigma(2) = 0, \quad
+   \sigma(3) = 1, \quad \sigma(4) = 4, \quad \sigma(5) = 5 $$
+
+The axial faces are fixed points because they do not move. Writing
+$f^\text{lib}$ for the factors stored in the library and $r \in \{0, 1, 2, 3\}$
+for the quarter turns applied to the assembly sitting at that position,
+
+$$ f_{m,g} = f^\text{lib}_{\sigma^r(m),\,g} $$
+
+and §2.3 and §2.4 read every factor through this map: on an interior surface
+along axis $a$ the lo node contributes $f^\text{lib}$ at
+$\sigma^{r_\text{lo}}(2a + 1)$ and the hi node at $\sigma^{r_\text{hi}}(2a)$,
+and a boundary face $m$ contributes at $\sigma^{r}(m)$.
+
+On the radial faces $\sigma$ is the 4-cycle $0 \to 3 \to 1 \to 2 \to 0$, so
+$\sigma^4$ is the identity and $\sigma^2$ swaps each opposite pair. Rotation is
+a permutation and nothing else: it is exactly invertible, it adds no arithmetic
+to the coupling of §2.3, and it leaves a radially symmetric set unchanged. It
+belongs to the position rather than to the composition, because one assembly
+type is loaded at many positions in different orientations.
+
+---
+
 ## 3. Transverse-integrated nodal kernels
 
 ### 3.1 The one-dimensional equation
@@ -957,6 +993,55 @@ a parabolic profile: both are $T_N + q'''R^2 / 8k_f$.
 
 ---
 
+## 12d. Steady coupling by Picard iteration
+
+The coupled steady state (FR-TH-7, FR-MODE-6) is a fixed point of the
+neutronics solve against the thermal solve, found by Picard iteration on the
+node power. Write $P_i$ for the power of node $i$ in W and $n$ for the number
+of nodes. $P^{(0)}$ is the power of a solve on the library as it stands when
+the loop starts, and iteration $m \to m+1$ is
+
+1. the thermal solver takes $P^{(m)}$ as its heat source and is advanced to
+   its own steady state, returning the fields of §12a to §12c.1;
+2. those fields are written into the cross sections;
+3. the neutronics problem is re-solved on the new library, giving the relative
+   power density $p$ of §8, which becomes a power in watts by volume
+   weighting,
+
+$$ \tilde P_i = Q\,\frac{p_i V_i}{\sum_j p_j V_j}, \qquad
+   Q = P_\text{full}\,\frac{\text{percent}}{100} $$
+
+4. and the power carried into the next iteration is under-relaxed,
+
+$$ P^{(m+1)} = P^{(m)} + \omega\left(\tilde P - P^{(m)}\right), \qquad
+   \omega \in (0, 1] $$
+
+The renormalisation in step 3 means the power handed back always sums to the
+requested thermal power whatever the eigenvalue is, so the loop finds the
+thermal state of a core held at that power rather than a critical state.
+$\omega = 1$ passes the new power straight through. The physical loop has
+negative gain — more power raises the fuel temperature, which lowers
+reactivity and the power again — so it is stable unrelaxed on a lightly
+coupled core, and $\omega < 1$ trades iterations for stability once the
+reactivity change per watt is large enough for the unrelaxed map to overshoot.
+
+The convergence test is on the power before relaxation,
+
+$$ \varepsilon^{(m)} =
+   \frac{\max_i \left| \tilde P_i - P^{(m)}_i \right|}
+        {\frac{1}{n}\sum_i \left| P^{(m)}_i \right|} $$
+
+with the loop stopping at $\varepsilon^{(m)}$ below a tolerance, default
+$10^{-5}$. Normalising by the mean of the field rather than node by node keeps
+a node carrying almost no power from dominating the criterion, for the same
+reason the outer iteration normalises its fission source before comparing it
+(FR-SOL-6). Comparing $\tilde P$ with $P^{(m)}$ rather than with $P^{(m+1)}$
+keeps the test independent of $\omega$, so a heavily under-relaxed loop cannot
+mistake a small step for convergence. Exhausting the iteration cap raises
+rather than returning the unconverged state.
+
+---
+
 ## 13. Transient pin conduction
 
 `PinConduction.step` advances the radial heat equation by one backward Euler
@@ -1023,6 +1108,98 @@ leakage-free box with an adiabatic fuel lump and square-root Doppler
 feedback, which is point kinetics with feedback exactly. Against an RK4
 integration of the three ODEs, the peak power error is 3.0%, 1.5% and 0.75%
 at 4, 2 and 1 ms, and the final temperature error 3.0, 1.5 and 0.76 K.
+
+---
+
+## 15. Control rod cusping
+
+A bank's tip height $z_t$ is continuous, but a composition belongs to a whole
+node. On an axial mesh with plane edges $z_k$, the tip falls inside the one
+plane with $z_k < z_t < z_{k+1}$, which leaves that node part rodded and part
+not. Rods enter from the top, so the rodded share of the node is
+
+$$ \alpha = \frac{z_{k+1} - z_t}{z_{k+1} - z_k} $$
+
+Nodes wholly above the tip take the bank's rodded composition and nodes wholly
+below keep their unrodded one.
+
+Without a correction the partial node is rounded to whichever state covers its
+centre, which makes $k_\text{eff}$ a staircase in rod position: on a ten-plane
+test core the largest single step is about 1561 pcm.
+
+### 15.1 The homogenised mixture
+
+With a spare composition reserved for it, the partial node instead carries a
+mixture of the unrodded composition $a$ and the rodded composition $b$,
+rewritten whenever the bank moves. Per group $g$ the weights are flux-volume
+weights,
+
+$$ w^\text{un}_g = \frac{(1 - \alpha)\,\phi^\text{un}_g}
+     {(1 - \alpha)\,\phi^\text{un}_g + \alpha\,\phi^\text{rod}_g},
+   \qquad w^\text{rod}_g = 1 - w^\text{un}_g $$
+
+and each field is mixed on them,
+
+$$ x_g = w^\text{un}_g\,a_{x,g} + w^\text{rod}_g\,b_{x,g}, \qquad
+   x \in \left\{ D,\ \Sigma_a,\ \nu\Sigma_f,\ \kappa\Sigma_f,\ 1/v \right\} $$
+
+A scattering matrix is mixed by row, that is, on the weight of the group the
+transfer leaves, $\Sigma_{s,g\to g'} = w^\text{un}_g\,a_{s,g\to g'} +
+w^\text{rod}_g\,b_{s,g\to g'}$. Where the two halves carry the same flux the
+weights collapse to the volumes $1 - \alpha$ and $\alpha$, and that flat-flux
+limit is what is written when no flux is in hand yet.
+
+The fission spectrum is not a flux-weighted quantity but a spectrum of the
+fission source, so it follows the source each half makes:
+
+$$ \chi_g = \frac{S^\text{un}\,a_{\chi,g} + S^\text{rod}\,b_{\chi,g}}
+                 {S^\text{un} + S^\text{rod}}, \qquad
+   S^\text{un} = \sum_g w^\text{un}_g\,a_{\nu\Sigma_f,g}, \quad
+   S^\text{rod} = \sum_g w^\text{rod}_g\,b_{\nu\Sigma_f,g} $$
+
+falling back to the field mix above where neither half fissions.
+
+### 15.2 The flux in the two halves
+
+The weights need a flux per half node and the coarse mesh carries one average
+per node, so each half is represented by the average of the tip node and the
+neighbour on its own side:
+
+$$ \phi^\text{un}_g =
+     \tfrac{1}{2}\left(\bar\phi_{g,k-1} + \bar\phi_{g,k}\right), \qquad
+   \phi^\text{rod}_g =
+     \tfrac{1}{2}\left(\bar\phi_{g,k} + \bar\phi_{g,k+1}\right) $$
+
+Every column of a bank shares one tip height and one axial mesh, so all of its
+partial nodes with the same unrodded composition share one mixture, and the
+two fluxes above are averaged over those columns. A column is left out of that
+average where the node below or above the tip plane lies outside the core, and
+at the bottom or top of the mesh the missing neighbour is replaced by the tip
+node itself.
+
+### 15.3 The iteration
+
+The weights depend on the flux and the flux on the weights, so the correction
+iterates static solves: solve, re-weight, re-finalise the library, solve again,
+stopping when the largest relative change in a mixed absorption cross section
+falls below a tolerance (default $10^{-6}$) or after a cap on sweeps
+(default 8).
+
+Volume weighting alone is biased, because the flux is depressed on the rodded
+side and volume weighting therefore over-counts the rodded absorption and puts
+$k_\text{eff}$ low. Measured against a 0.5 cm reference mesh on which the tip
+always falls on a plane boundary, the ten-plane core above carries a $-103$ pcm
+mean bias and up to 259 pcm of error volume-weighted, against $-13$ pcm and
+55 pcm flux-weighted. The latter is the size of the coarse mesh's own
+discretisation error: at tip positions that do land on a plane boundary, and
+which cusping does not touch, this core is already 11 to 42 pcm from the
+reference. The full comparison is in the
+[user guide](user-guide.md#partial-insertion-and-the-cusping-correction).
+
+A transient cannot run this iteration, because a static solve would discard the
+time-dependent flux and the precursors with it. It re-weights with the previous
+step's flux instead, which lags the correction by one step rather than dropping
+it.
 
 ---
 
