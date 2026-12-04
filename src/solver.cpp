@@ -16,6 +16,37 @@ namespace openndm {
 
 namespace {
 
+//! OpenMP thread count held for one solve and restored when it ends.
+//!
+//! `omp_set_num_threads` sets a process-wide default, so without the restore
+//! a single `solve(threads=n)` would fix the count for every later solve,
+//! fixed-source solve and transient step.
+class ScopedThreadCount {
+public:
+  explicit ScopedThreadCount(int threads)
+  {
+#ifdef _OPENMP
+    if (threads > 0) {
+      previous_ = omp_get_max_threads();
+      omp_set_num_threads(threads);
+    }
+#endif
+  }
+
+  ~ScopedThreadCount()
+  {
+#ifdef _OPENMP
+    if (previous_ > 0) omp_set_num_threads(previous_);
+#endif
+  }
+
+  ScopedThreadCount(const ScopedThreadCount&) = delete;
+  ScopedThreadCount& operator=(const ScopedThreadCount&) = delete;
+
+private:
+  int previous_ = 0;
+};
+
 //! Reciprocal Wielandt shift for the current outer iteration.
 //!
 //! The shift is held back for the first few outers because a tight shift
@@ -122,9 +153,7 @@ Result Solver::solve(const Settings& settings)
 {
   in_transient_ = false;
   const auto t0 = std::chrono::steady_clock::now();
-#ifdef _OPENMP
-  if (settings.threads > 0) omp_set_num_threads(settings.threads);
-#endif
+  const ScopedThreadCount thread_count(settings.threads);
 
   const int n = geom_.n_nodes();
   const int G = xs_.n_groups();
