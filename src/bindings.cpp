@@ -19,6 +19,10 @@
 #include "openndm/solver.h"
 #include "openndm/xslib.h"
 
+#ifdef _OPENMP
+#include <omp.h>
+#endif
+
 namespace py = pybind11;
 using namespace openndm;
 
@@ -104,6 +108,18 @@ PYBIND11_MODULE(_core, m)
       .value("clamp", Extrapolation::clamp)
       .value("linear", Extrapolation::linear)
       .value("error", Extrapolation::error);
+
+  m.def(
+      "_max_threads",
+      []() {
+#ifdef _OPENMP
+        return omp_get_max_threads();
+#else
+        return 1;
+#endif
+      },
+      "OpenMP thread count a parallel region would use now; 1 without "
+      "OpenMP.");
 
   m.def("rotated_face", &rotated_face, py::arg("face"),
       py::arg("quarter_turns"),

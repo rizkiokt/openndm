@@ -6,6 +6,7 @@ import numpy as np
 import pytest
 
 import openndm
+from openndm import _core
 
 from conftest import (
     ALL_KERNELS,
@@ -87,6 +88,13 @@ def test_results_are_bit_identical_across_thread_counts(threads, tight):
         f"{result.k_eff - reference.k_eff:.3e}"
     )
     assert np.array_equal(np.asarray(result.flux), np.asarray(reference.flux))
+
+
+def test_a_thread_count_does_not_outlive_its_solve(iaea_model):
+    """FR-OPT-4: ``threads`` applies to one solve, not to the process."""
+    default = _core._max_threads()
+    iaea_model.solve(threads=default + 3)
+    assert _core._max_threads() == default
 
 
 def test_repeated_solves_are_reproducible(iaea_model):
