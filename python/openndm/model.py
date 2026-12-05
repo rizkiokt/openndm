@@ -6,13 +6,19 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 
 import numpy as np
+from numpy.typing import ArrayLike
 
 from . import _core
 from .channel import absolute_power
 from .exceptions import ConvergenceError, InputError
 from .geometry import Geometry
 from .settings import Settings
-from .thermal import PicardCoupling, TransientThermalSolver
+from .thermal import (
+    CouplingStep,
+    PicardCoupling,
+    ThermalSolver,
+    TransientThermalSolver,
+)
 from .xslib import XSLibrary
 
 __all__ = [
@@ -37,7 +43,9 @@ class Result:
     (FR-OPT-5); they stay valid as long as this object does.
     """
 
-    def __init__(self, raw, geometry: Geometry, library: XSLibrary):
+    def __init__(
+        self, raw: _core.Result, geometry: Geometry, library: XSLibrary
+    ) -> None:
         self._raw = raw
         self._geom = geometry
         self._lib = library
@@ -202,7 +210,13 @@ class BoronSearchResult:
         Every ``(ppm, k_eff)`` pair the search evaluated, in order.
     """
 
-    def __init__(self, boron, result, iterations, history):
+    def __init__(
+        self,
+        boron: float,
+        result: Result,
+        iterations: int,
+        history: list[tuple[float, float]],
+    ) -> None:
         self.boron = boron
         self.result = result
         self.iterations = iterations
@@ -244,9 +258,15 @@ class CoupledResult:
     """
 
     def __init__(
-        self, result, power, temperatures, densities, iterations, power_change,
-        history,
-    ):
+        self,
+        result: Result,
+        power: np.ndarray,
+        temperatures: dict[str, np.ndarray],
+        densities: dict[str, np.ndarray],
+        iterations: int,
+        power_change: float,
+        history: list[CouplingStep],
+    ) -> None:
         self.result = result
         self.power = power
         self.temperatures = temperatures
@@ -317,7 +337,7 @@ class Transient:
     the library after writing a composition, as for any other mutation.
     """
 
-    def __init__(self, model: Model, settings: Settings):
+    def __init__(self, model: Model, settings: Settings) -> None:
         self._model = model
         self._settings_ = settings
 
@@ -354,7 +374,12 @@ class Transient:
         """
         return self._model._solver.node_fission_power()
 
-    def step(self, dt: float, settings: Settings | None = None, **overrides):
+    def step(
+        self,
+        dt: float,
+        settings: Settings | None = None,
+        **overrides: object,
+    ) -> TransientStep:
         """Advance the transient by one step.
 
         Parameters
@@ -437,7 +462,13 @@ class CoupledTransient:
     length. See ``docs/theory.md`` §14.
     """
 
-    def __init__(self, transient, thermal, apply_state, watts_per_unit):
+    def __init__(
+        self,
+        transient: Transient,
+        thermal: TransientThermalSolver,
+        apply_state: Callable[[dict, dict], None],
+        watts_per_unit: float,
+    ) -> None:
         self._transient = transient
         self._thermal = thermal
         self._apply_state = apply_state
@@ -455,7 +486,7 @@ class CoupledTransient:
         return self._transient
 
     @property
-    def thermal(self):
+    def thermal(self) -> TransientThermalSolver:
         """The thermal solver this drives."""
         return self._thermal
 
@@ -467,7 +498,12 @@ class CoupledTransient:
         """
         return self._node_power.copy()
 
-    def step(self, dt: float, settings: Settings | None = None, **overrides):
+    def step(
+        self,
+        dt: float,
+        settings: Settings | None = None,
+        **overrides: object,
+    ) -> CoupledTransientStep:
         """Advance the neutronics and the thermal state by one step.
 
         Parameters
@@ -562,7 +598,7 @@ class Model:
         geometry: Geometry,
         library: XSLibrary,
         settings: Settings | None = None,
-    ):
+    ) -> None:
         if not library.finalized:
             raise InputError(
                 "library must be finalized before use; call library.finalize()"
@@ -578,7 +614,7 @@ class Model:
         self._solver = _core.Solver(geometry._g, library._lib)
         self._last_result: Result | None = None
 
-    def solve(self, settings: Settings | None = None, **overrides) -> Result:
+    def solve(self, settings: Settings | None = None, **overrides: object) -> Result:
         """Run a static eigenvalue solve (FR-MODE-1, FR-MODE-2).
 
         Parameters
@@ -607,7 +643,7 @@ class Model:
         )
         return self._last_result
 
-    def solve_adjoint(self, **overrides) -> Result:
+    def solve_adjoint(self, **overrides: object) -> Result:
         """Adjoint static eigenvalue (FR-MODE-2).
 
         The adjoint reuses the nonlinear coupling coefficients from a forward
@@ -631,7 +667,7 @@ class Model:
         """
         return self.solve(mode="adjoint", **overrides)
 
-    def solve_fixed_source(self, source, **overrides) -> Result:
+    def solve_fixed_source(self, source: ArrayLike, **overrides: object) -> Result:
         """Solve with a fixed external source, including subcritical multiplication.
 
         Parameters
@@ -677,7 +713,7 @@ class Model:
         tolerance: float = 1.0e-6,
         max_iterations: int = 20,
         evaluate_state: Callable[[], Result] | None = None,
-        **overrides,
+        **overrides: object,
     ) -> BoronSearchResult:
         """Critical boron search (FR-MODE-4).
 
@@ -777,7 +813,7 @@ class Model:
 
     def solve_coupled(
         self,
-        thermal,
+        thermal: ThermalSolver,
         apply_state: Callable[[dict, dict], None],
         *,
         total_power: float,
@@ -786,7 +822,7 @@ class Model:
         tolerance: float = 1.0e-5,
         max_iterations: int = 50,
         settings: Settings | None = None,
-        **overrides,
+        **overrides: object,
     ) -> CoupledResult:
         """Steady state with thermal-hydraulic feedback (FR-MODE-6).
 
@@ -889,7 +925,7 @@ class Model:
         cases: Sequence,
         *,
         warm_start: bool = True,
-        **overrides,
+        **overrides: object,
     ) -> list[Result]:
         """Solve a sequence of perturbed models in memory (FR-MODE-8).
 
@@ -1021,7 +1057,9 @@ class Model:
         scale = np.maximum(np.abs(scale), np.abs(scale).max() * 1.0e-12)
         return residual / scale
 
-    def start_transient(self, settings: Settings | None = None, **overrides):
+    def start_transient(
+        self, settings: Settings | None = None, **overrides: object
+    ) -> Transient:
         """Begin a time-dependent solve from the converged static solution.
 
         The static eigenvalue is generally not one, so the fission source is
@@ -1057,13 +1095,13 @@ class Model:
 
     def start_coupled_transient(
         self,
-        thermal,
+        thermal: TransientThermalSolver,
         apply_state: Callable[[dict, dict], None],
         *,
         total_power: float,
         percent: float = 100.0,
         settings: Settings | None = None,
-        **overrides,
+        **overrides: object,
     ) -> CoupledTransient:
         """Begin a transient with thermal-hydraulic feedback (FR-MODE-7).
 
@@ -1271,7 +1309,9 @@ class Model:
                 "before solving"
             )
 
-    def _settings(self, settings, overrides) -> Settings:
+    def _settings(
+        self, settings: Settings | None, overrides: dict[str, object]
+    ) -> Settings:
         base = settings if settings is not None else self.settings
         if not overrides:
             return base
@@ -1294,7 +1334,9 @@ class Model:
         )
 
 
-def _tightened_bracket(lo, hi, x, f_previous, f_current):
+def _tightened_bracket(
+    lo: float, hi: float, x: float, f_previous: float, f_current: float
+) -> tuple[float, float]:
     """Narrow the search bracket onto the side the root is now known to be on.
 
     The secant method does not maintain a bracket of its own, so the bisection
@@ -1306,7 +1348,15 @@ def _tightened_bracket(lo, hi, x, f_previous, f_current):
     return lo, (min(hi, x) if f_previous > 0 else hi)
 
 
-def _stalled_search_error(history, x0, x1, target_k, bracket, iteration, residual):
+def _stalled_search_error(
+    history: list[tuple[float, float]],
+    x0: float,
+    x1: float,
+    target_k: float,
+    bracket: tuple[float, float],
+    iteration: int,
+    residual: float,
+) -> ConvergenceError:
     """Explain a secant step that two equal eigenvalues left undefined.
 
     The usual cause is not an insensitive model but an unreachable target: the
