@@ -21,12 +21,15 @@ kg/m^3 throughout. Every backend accepts arrays and broadcasts.
 
 from __future__ import annotations
 
-from typing import Protocol, runtime_checkable
+from typing import TYPE_CHECKING, Protocol, runtime_checkable
 
 import numpy as np
 from numpy.typing import ArrayLike
 
 from .exceptions import ConvergenceError, InputError
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
 
 __all__ = [
     "CRITICAL_PRESSURE",
@@ -446,7 +449,7 @@ class ConstantWater:
         reference_temperature: float = 560.0,
         reference_enthalpy: float = 1.3e6,
         saturation_temperature: float = 618.0,
-    ):
+    ) -> None:
         if not density > 0.0:
             raise InputError(f"density must be positive, got {density}")
         if not specific_heat > 0.0:
@@ -600,7 +603,7 @@ class IF97Water:
     584.149488
     """
 
-    def __init__(self, *, tolerance: float = 1.0e-9, max_iterations: int = 30):
+    def __init__(self, *, tolerance: float = 1.0e-9, max_iterations: int = 30) -> None:
         if not tolerance > 0.0:
             raise InputError(f"tolerance must be positive, got {tolerance}")
         if max_iterations < 1:
@@ -1046,7 +1049,7 @@ class IF97Water:
         p = self._checked_saturation(pressure)
         return self.vapour_density(p, self._saturation_line_temperature(p))
 
-    def _saturation_line_temperature(self, pressure) -> np.ndarray:
+    def _saturation_line_temperature(self, pressure: ArrayLike) -> np.ndarray:
         """Boiling temperature, held inside region 1's range.
 
         Eqs. (30) and (31) invert each other to about a part in 1e12, so at
@@ -1057,7 +1060,7 @@ class IF97Water:
             self.saturation_temperature(pressure), REGION1_TEMPERATURE_RANGE[1]
         )
 
-    def _checked_saturation(self, pressure) -> np.ndarray:
+    def _checked_saturation(self, pressure: ArrayLike) -> np.ndarray:
         """Refuse a saturation state that regions 1 and 2 do not reach."""
         p = np.asarray(pressure, dtype=float)
         low = SATURATION_PRESSURE_RANGE[0]
@@ -1094,7 +1097,9 @@ class IF97Water:
         p = np.asarray(pressure, dtype=float)
         return self.saturated_vapour_enthalpy(p) - self.saturated_liquid_enthalpy(p)
 
-    def _checked_region2(self, pressure, temperature):
+    def _checked_region2(
+        self, pressure: ArrayLike, temperature: ArrayLike
+    ) -> tuple[np.ndarray, np.ndarray]:
         """Validate a steam state and broadcast it.
 
         Region 2 is bounded below by the saturation line up to the critical
@@ -1124,7 +1129,7 @@ class IF97Water:
             )
         return p, t
 
-    def _region2_pressure_ceiling(self, temperature) -> np.ndarray:
+    def _region2_pressure_ceiling(self, temperature: ArrayLike) -> np.ndarray:
         """Highest pressure at which the fluid is still steam, per temperature."""
         t = np.asarray(temperature, dtype=float)
         boundary, top = REGION23_TEMPERATURE_RANGE
@@ -1138,7 +1143,7 @@ class IF97Water:
         return ceiling
 
     @staticmethod
-    def _region2_gamma_o_tau(tau) -> np.ndarray:
+    def _region2_gamma_o_tau(tau: ArrayLike) -> np.ndarray:
         """First tau derivative of the ideal-gas part. IF97 Table 13."""
         t = np.asarray(tau, dtype=float)[..., np.newaxis]
         return np.sum(
@@ -1147,7 +1152,7 @@ class IF97Water:
         )
 
     @staticmethod
-    def _region2_gamma_o_tau_tau(tau) -> np.ndarray:
+    def _region2_gamma_o_tau_tau(tau: ArrayLike) -> np.ndarray:
         """Second tau derivative of the ideal-gas part. IF97 Table 13."""
         t = np.asarray(tau, dtype=float)[..., np.newaxis]
         return np.sum(
@@ -1159,7 +1164,7 @@ class IF97Water:
         )
 
     @staticmethod
-    def _region2_gamma_r_pi(pi, tau) -> np.ndarray:
+    def _region2_gamma_r_pi(pi: ArrayLike, tau: ArrayLike) -> np.ndarray:
         """First pi derivative of the residual part. IF97 Table 14."""
         p = np.asarray(pi, dtype=float)[..., np.newaxis]
         shifted = np.asarray(tau, dtype=float)[..., np.newaxis] - 0.5
@@ -1172,7 +1177,7 @@ class IF97Water:
         )
 
     @staticmethod
-    def _region2_gamma_r_tau(pi, tau) -> np.ndarray:
+    def _region2_gamma_r_tau(pi: ArrayLike, tau: ArrayLike) -> np.ndarray:
         """First tau derivative of the residual part. IF97 Table 14."""
         p = np.asarray(pi, dtype=float)[..., np.newaxis]
         shifted = np.asarray(tau, dtype=float)[..., np.newaxis] - 0.5
@@ -1185,7 +1190,7 @@ class IF97Water:
         )
 
     @staticmethod
-    def _region2_gamma_r_tau_tau(pi, tau) -> np.ndarray:
+    def _region2_gamma_r_tau_tau(pi: ArrayLike, tau: ArrayLike) -> np.ndarray:
         """Second tau derivative of the residual part. IF97 Table 14."""
         p = np.asarray(pi, dtype=float)[..., np.newaxis]
         shifted = np.asarray(tau, dtype=float)[..., np.newaxis] - 0.5
@@ -1198,7 +1203,7 @@ class IF97Water:
             axis=-1,
         )
 
-    def _region1_ceiling(self, pressure) -> np.ndarray:
+    def _region1_ceiling(self, pressure: ArrayLike) -> np.ndarray:
         """Highest temperature at which region 1 holds, per pressure, in K.
 
         Water stops being liquid at the saturation line, so the ceiling is
@@ -1211,7 +1216,9 @@ class IF97Water:
         saturated = self.saturation_temperature(np.minimum(p, CRITICAL_PRESSURE))
         return np.minimum(high, np.where(subcritical, saturated, high))
 
-    def _checked(self, pressure, temperature):
+    def _checked(
+        self, pressure: ArrayLike, temperature: ArrayLike
+    ) -> tuple[np.ndarray, np.ndarray]:
         """Validate a region 1 state and broadcast it."""
         p = np.asarray(pressure, dtype=float)
         t = np.asarray(temperature, dtype=float)
@@ -1235,7 +1242,7 @@ class IF97Water:
         return np.broadcast_arrays(p, t)
 
     @staticmethod
-    def _gamma_pi(pi, tau) -> np.ndarray:
+    def _gamma_pi(pi: np.ndarray, tau: np.ndarray) -> np.ndarray:
         base = 7.1 - pi[..., np.newaxis]
         return -np.sum(
             _REGION1_N
@@ -1246,7 +1253,7 @@ class IF97Water:
         )
 
     @staticmethod
-    def _gamma_tau(pi, tau) -> np.ndarray:
+    def _gamma_tau(pi: np.ndarray, tau: np.ndarray) -> np.ndarray:
         shifted = tau[..., np.newaxis] - 1.222
         return np.sum(
             _REGION1_N
@@ -1257,7 +1264,7 @@ class IF97Water:
         )
 
     @staticmethod
-    def _gamma_tau_tau(pi, tau) -> np.ndarray:
+    def _gamma_tau_tau(pi: np.ndarray, tau: np.ndarray) -> np.ndarray:
         shifted = tau[..., np.newaxis] - 1.222
         return np.sum(
             _REGION1_N
@@ -1295,7 +1302,11 @@ class _ExternalBackend:
         return np.asarray(flat, dtype=float).reshape(p.shape)
 
     @staticmethod
-    def _map2(scalar, first, second) -> np.ndarray:
+    def _map2(
+        scalar: Callable[[float, float], float],
+        first: ArrayLike,
+        second: ArrayLike,
+    ) -> np.ndarray:
         a, b = np.broadcast_arrays(
             np.asarray(first, dtype=float), np.asarray(second, dtype=float)
         )
@@ -1307,21 +1318,21 @@ class _ExternalBackend:
 class _IapwsBackend(_ExternalBackend):
     """The ``iapws`` package, which takes pressure in MPa and enthalpy in kJ/kg."""
 
-    def __init__(self):
+    def __init__(self) -> None:
         from iapws import IAPWS97
 
         self._state = IAPWS97
 
-    def _density(self, pressure, temperature):
+    def _density(self, pressure: float, temperature: float) -> float:
         return self._state(P=pressure * 1.0e-6, T=temperature).rho
 
-    def _enthalpy(self, pressure, temperature):
+    def _enthalpy(self, pressure: float, temperature: float) -> float:
         return self._state(P=pressure * 1.0e-6, T=temperature).h * 1.0e3
 
-    def _temperature(self, pressure, enthalpy):
+    def _temperature(self, pressure: float, enthalpy: float) -> float:
         return self._state(P=pressure * 1.0e-6, h=enthalpy * 1.0e-3).T
 
-    def _saturation_temperature(self, pressure):
+    def _saturation_temperature(self, pressure: float) -> float:
         return self._state(P=pressure * 1.0e-6, x=0.0).T
 
     def __repr__(self) -> str:
@@ -1331,21 +1342,21 @@ class _IapwsBackend(_ExternalBackend):
 class _CoolPropBackend(_ExternalBackend):
     """CoolProp, which is SI throughout and needs no unit conversion."""
 
-    def __init__(self):
+    def __init__(self) -> None:
         from CoolProp.CoolProp import PropsSI
 
         self._props = PropsSI
 
-    def _density(self, pressure, temperature):
+    def _density(self, pressure: float, temperature: float) -> float:
         return self._props("D", "P", pressure, "T", temperature, "Water")
 
-    def _enthalpy(self, pressure, temperature):
+    def _enthalpy(self, pressure: float, temperature: float) -> float:
         return self._props("H", "P", pressure, "T", temperature, "Water")
 
-    def _temperature(self, pressure, enthalpy):
+    def _temperature(self, pressure: float, enthalpy: float) -> float:
         return self._props("T", "P", pressure, "H", enthalpy, "Water")
 
-    def _saturation_temperature(self, pressure):
+    def _saturation_temperature(self, pressure: float) -> float:
         return self._props("T", "P", pressure, "Q", 0.0, "Water")
 
 
