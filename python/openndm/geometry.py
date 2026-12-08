@@ -3,11 +3,16 @@
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
+from typing import TYPE_CHECKING
 
 import numpy as np
+from numpy.typing import ArrayLike
 
 from . import _core
 from .exceptions import InputError
+
+if TYPE_CHECKING:
+    import openmc
 
 __all__ = ["INACTIVE", "Geometry", "default_labels"]
 
@@ -60,7 +65,7 @@ def _row_letters(row: int) -> str:
     return letters
 
 
-def _validate_labels(labels, n_rows, n_columns) -> np.ndarray:
+def _validate_labels(labels: ArrayLike, n_rows: int, n_columns: int) -> np.ndarray:
     grid = np.char.strip(np.asarray(labels, dtype=str))
     if grid.shape != (n_rows, n_columns):
         raise InputError(
@@ -76,7 +81,7 @@ def _validate_labels(labels, n_rows, n_columns) -> np.ndarray:
     return grid
 
 
-def _boundary(value):
+def _boundary(value: str | _core.BoundaryType) -> _core.BoundaryType:
     if isinstance(value, str):
         try:
             return _BC[value.lower()]
@@ -113,8 +118,16 @@ class Geometry:
     Geometry.from_lattice : Build one from a composition map.
     """
 
-    def __init__(self, core: _core.Geometry, *, shape=None, dx=None, dy=None,
-                 dz=None, labels=None):
+    def __init__(
+        self,
+        core: _core.Geometry,
+        *,
+        shape: Sequence[int] | None = None,
+        dx: ArrayLike | None = None,
+        dy: ArrayLike | None = None,
+        dz: ArrayLike | None = None,
+        labels: Sequence[Sequence[str]] | np.ndarray | None = None,
+    ) -> None:
         self._g = core
         self._shape = shape or core.lattice_shape
         self._widths = [
@@ -305,11 +318,11 @@ class Geometry:
     @classmethod
     def from_openmc(
         cls,
-        lattice,
+        lattice: openmc.RectLattice,
         *,
         domains: Sequence | None = None,
         dz: Sequence[float] | None = None,
-        **options,
+        **options: object,
     ) -> Geometry:
         """Build a Cartesian geometry from an ``openmc.RectLattice`` (FR-GEO-7).
 
