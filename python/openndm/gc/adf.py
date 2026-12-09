@@ -251,7 +251,7 @@ def compute_adf(
 
     require_openmc()
 
-    def tally_flux(name):
+    def tally_flux(name: str) -> tuple[np.ndarray | None, np.ndarray | None]:
         """Mean and 1-sigma of one named tally, group-ordered, or two Nones."""
         try:
             tally = statepoint.get_tally(name=name)

@@ -171,7 +171,9 @@ def compute_kinetics(
     )
 
 
-def _read_ifp(statepoint):
+def _read_ifp(
+    statepoint: openmc.StatePoint,
+) -> tuple[float, np.ndarray, np.ndarray, float, dict[str, float]] | None:
     """Pull IFP results out of a statepoint, or return None."""
     for attr, gen_attr in (
         ("ifp_beta_eff", "ifp_generation_time"),
