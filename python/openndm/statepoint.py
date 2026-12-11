@@ -139,7 +139,7 @@ class StatePoint:
     ...     print(sp.k_eff, sp.power.shape)
     """
 
-    def __init__(self, path: os.PathLike | str):
+    def __init__(self, path: os.PathLike | str) -> None:
         import h5py
 
         self._path = Path(path)

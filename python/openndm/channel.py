@@ -90,7 +90,7 @@ class PinGeometry:
     n_guide_tubes: int
     guide_tube_radius: float | None = None
 
-    def __post_init__(self):
+    def __post_init__(self) -> None:
         for name in ("fuel_radius", "gap_thickness", "clad_thickness", "pin_pitch"):
             value = float(getattr(self, name))
             if not value > 0.0:
@@ -275,7 +275,7 @@ class ChannelModel:
         conduction: PinConduction | None = None,
         two_phase: bool = False,
         slip_ratio: float = 1.0,
-    ):
+    ) -> None:
         if not inlet_temperature > 0.0:
             raise InputError(
                 f"inlet temperature must be above absolute zero, got "
