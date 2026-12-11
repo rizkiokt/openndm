@@ -199,7 +199,7 @@ class PicardCoupling:
         relaxation: float = 1.0,
         tolerance: float = 1.0e-5,
         max_iterations: int = 50,
-    ):
+    ) -> None:
         if not 0.0 < relaxation <= 1.0:
             raise InputError(f"relaxation must lie in (0, 1], got {relaxation}")
         if not tolerance > 0.0:
@@ -366,7 +366,7 @@ class AxialMapping:
     [400.0, 400.0, 600.0, 600.0]
     """
 
-    def __init__(self, source_edges: ArrayLike, target_edges: ArrayLike):
+    def __init__(self, source_edges: ArrayLike, target_edges: ArrayLike) -> None:
         source = np.asarray(source_edges, dtype=float)
         target = np.asarray(target_edges, dtype=float)
         for name, edges in (("source", source), ("target", target)):
@@ -499,7 +499,7 @@ class CompositionMapping:
     [600.0, 900.0]
     """
 
-    def __init__(self, geometry: Geometry, weights: ArrayLike | None = None):
+    def __init__(self, geometry: Geometry, weights: ArrayLike | None = None) -> None:
         self._n_compositions = geometry.n_compositions
         self.compositions = np.asarray(geometry.compositions, dtype=int)
         if weights is None:
