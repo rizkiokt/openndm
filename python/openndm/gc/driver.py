@@ -69,7 +69,7 @@ class BranchGrid:
     {'fuel_temperature': 560.0, 'boron': 0.0}
     """
 
-    def __init__(self, **axes: Sequence[float]):
+    def __init__(self, **axes: Sequence[float]) -> None:
         if not axes:
             raise InputError("a branch grid needs at least one axis")
         self.axes: dict[str, np.ndarray] = {}
@@ -169,7 +169,7 @@ class BranchDriver:
     checkpoint: bool = True
     _done: dict = field(default_factory=dict, init=False, repr=False)
 
-    def __post_init__(self):
+    def __post_init__(self) -> None:
         self.workdir = Path(self.workdir)
 
     @property
@@ -435,7 +435,7 @@ class BranchDriver:
         return path
 
 
-def _product(axes: Mapping[str, Sequence[float]]):
+def _product(axes: Mapping[str, Sequence[float]]) -> Iterator[dict[str, float]]:
     """Cartesian product helper kept for readability in tests."""
     names = list(axes)
     for combination in itertools.product(*(axes[n] for n in names)):

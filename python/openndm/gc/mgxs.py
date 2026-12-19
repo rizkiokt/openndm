@@ -15,7 +15,7 @@ from __future__ import annotations
 
 import os
 import warnings
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from types import ModuleType
 from typing import TYPE_CHECKING, Any
 
@@ -96,7 +96,7 @@ def require_openmc() -> ModuleType:
     return openmc
 
 
-def _subdomain_id(domain):
+def _subdomain_id(domain: Any) -> int:
     """Subdomain selector for ``MGXS.get_xs``.
 
     ``Library.get_mgxs`` takes the domain object, but ``MGXS.get_xs`` takes the
@@ -107,7 +107,13 @@ def _subdomain_id(domain):
     return getattr(domain, "id", domain)
 
 
-def _mean_and_std(mgxs, domain, *, matrix: bool = False, subdomain=None):
+def _mean_and_std(
+    mgxs: openmc.mgxs.MGXS,
+    domain: Any,
+    *,
+    matrix: bool = False,
+    subdomain: int | None = None,
+) -> tuple[np.ndarray, np.ndarray | None]:
     """Extract mean and 1-sigma from one MGXS object (FR-OMC-6)."""
     if subdomain is not None:
         selector = [subdomain]
@@ -135,7 +141,9 @@ def _mean_and_std(mgxs, domain, *, matrix: bool = False, subdomain=None):
     return mean, std
 
 
-def _first_available(library, domain, names):
+def _first_available(
+    library: openmc.mgxs.Library, domain: Any, names: Sequence[str]
+) -> tuple[str | None, openmc.mgxs.MGXS | None]:
     """Return the first MGXS in ``names`` that ``library`` actually holds."""
     available = set(getattr(library, "mgxs_types", ()))
     for name in names:
@@ -267,7 +275,7 @@ def from_mgxs_library(
     n_groups = int(library.energy_groups.num_groups)
     out = XSLibrary(n_groups, len(domain_list))
 
-    def order(a):
+    def order(a: np.ndarray) -> np.ndarray:
         """Put one group-ordered array in OpenNDM's group order."""
         return a[::-1] if reverse_groups else a
 
@@ -324,8 +332,13 @@ def from_mgxs_library(
 
 
 def _multiplicity_excess(
-    library, domain, scatter_name, order, policy, index
-):
+    library: openmc.mgxs.Library,
+    domain: Any,
+    scatter_name: str,
+    order: Callable[[np.ndarray], np.ndarray],
+    policy: str,
+    index: int,
+) -> np.ndarray:
     """Per-group (n,xn) neutron production hidden in a nu-scatter matrix.
 
     Returns an array to subtract from the absorption cross section, or zeros
@@ -375,7 +388,14 @@ def _multiplicity_excess(
                  - np.asarray(plain_matrix).sum(axis=1))
 
 
-def _diffusion_coefficient(library, domain, order, tolerance, prefer, index):
+def _diffusion_coefficient(
+    library: openmc.mgxs.Library,
+    domain: Any,
+    order: Callable[[np.ndarray], np.ndarray],
+    tolerance: float,
+    prefer: str,
+    index: int,
+) -> np.ndarray:
     """Resolve D from the available MGXS scores (FR-OMC-5)."""
     name_d, mgxs_d = _first_available(library, domain, _DIFFUSION_TYPES)
     name_t, mgxs_t = _first_available(library, domain, _TRANSPORT_TYPES)
@@ -469,7 +489,11 @@ def from_mgxs_file(
     out = XSLibrary(n_groups, len(names))
 
     for index, xsdata in enumerate(mg.xsdatas):
-        def pick(attr, default=None, xsdata=xsdata):
+        def pick(
+            attr: str,
+            default: np.ndarray | None = None,
+            xsdata: openmc.XSdata = xsdata,
+        ) -> np.ndarray | None:
             """Read one group-ordered array off the bound ``xsdata``."""
             value = getattr(xsdata, attr, None)
             if value is None:
