@@ -811,7 +811,7 @@ class XSLibrary:
         return lib
 
     @staticmethod
-    def _vector(value, G: int, name: str) -> np.ndarray:
+    def _vector(value: ArrayLike, G: int, name: str) -> np.ndarray:
         arr = np.asarray(value, dtype=float).ravel()
         if arr.size != G:
             raise InputError(
