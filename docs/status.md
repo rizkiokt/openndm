@@ -94,7 +94,7 @@ feedback, LMW and the NEACRP static cases) and M8 (VTK export).
 | FR-KIN-3 | not started | Adaptive time stepping. |
 | FR-KIN-4 | partial | Any change the caller makes between steps is picked up: cross sections, compositions, rod bank positions, and the coupling coefficients derived from the diffusion coefficient. `Model.refresh` is refused during a transient, because the retained flux is the transient's state rather than a cache, and a step re-reads all of the above by itself. `ControlRods.reweight` re-weights a partially rodded node against a flux already in hand, which is how cusping works in a transient, where the static solve `converge_cusping` runs would discard the time-dependent flux. `benchmarks/lmw` schedules two banks against time; there is no driver in the library that does. |
 | FR-KIN-5 | not started | Decay heat. |
-| FR-KIN-6 | partial | Each step returns time, total and peak power and iteration counts; the flux and precursors are readable. No time-series writer. |
+| FR-KIN-6 | partial | Each step returns time, total and peak power and iteration counts; the flux and precursors are readable. `Transient.history` and `CoupledTransient.history` keep the series in memory, the coupled one with peak and mean temperature per field. No dynamic reactivity, and no time-series writer. |
 
 Verified against exact point kinetics in a leakage-free box: null transient
 flat to 1 part in 1e10, prompt jump to 0.5%, asymptotic period against the

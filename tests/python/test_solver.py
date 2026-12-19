@@ -578,6 +578,31 @@ def test_a_transient_that_changes_nothing_is_unaffected_by_the_refresh(tight):
     assert np.allclose(first, first[0], rtol=1.0e-10), first
 
 
+def test_the_transient_history_holds_every_step_in_order(tight):
+    model, _ = _kinetic_model(tight)
+    model.solve()
+    transient = model.start_transient(theta=1.0)
+    assert transient.history == ()
+
+    steps = [transient.step(0.05) for _ in range(3)]
+
+    assert transient.history == tuple(steps)
+    assert [step.time for step in transient.history] == pytest.approx(
+        [0.05, 0.10, 0.15]
+    )
+
+
+def test_a_failed_step_leaves_the_transient_history_alone(tight):
+    model, _ = _kinetic_model(tight)
+    model.solve()
+    transient = model.start_transient()
+    transient.step(0.05)
+    model.solve()
+    with pytest.raises(openndm.InputError):
+        transient.step(0.05)
+    assert len(transient.history) == 1
+
+
 @pytest.mark.parametrize("kernel", ALL_KERNELS)
 def test_a_long_down_scatter_chain_converges(kernel):
     """Eight groups against a zero flux boundary, which once made a two-cycle.

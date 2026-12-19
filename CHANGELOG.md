@@ -6,6 +6,14 @@ All notable changes to OpenNDM are recorded here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- **A time series from a transient** (FR-KIN-6, #152). `Transient.history`
+  and `CoupledTransient.history` hold one record per step, oldest first, and
+  `CoupledTransientStep` gains `peak_temperatures` and `mean_temperatures`,
+  one entry per field the thermal solver names. Dynamic reactivity and
+  writing the series to `statepoint.h5` are still missing.
+
 ## [0.4.0] - 2026-12-03
 
 ### Added
