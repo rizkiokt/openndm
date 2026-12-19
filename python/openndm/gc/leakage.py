@@ -37,12 +37,16 @@ The two conventions differ only in :math:`D_g`:
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from typing import TYPE_CHECKING
 
 import numpy as np
 from numpy.typing import ArrayLike
 
 from ..exceptions import ConvergenceError, InputError
 from ..xslib import XSLibrary
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
 
 __all__ = ["CriticalSpectrum", "b1_gamma", "critical_spectrum"]
 
@@ -156,7 +160,15 @@ class CriticalSpectrum:
         )
 
 
-def _k_of_buckling(buckling, total, scatter, nu_fission, chi, transport, method):
+def _k_of_buckling(
+    buckling: float,
+    total: np.ndarray,
+    scatter: np.ndarray,
+    nu_fission: np.ndarray,
+    chi: np.ndarray,
+    transport: np.ndarray,
+    method: str,
+) -> tuple[float | None, np.ndarray | None, np.ndarray]:
     """Eigenvalue of the homogeneous medium at a given buckling.
 
     Returns ``(k, phi, D)`` with ``k = None`` when the balance operator has
@@ -184,7 +196,12 @@ def _k_of_buckling(buckling, total, scatter, nu_fission, chi, transport, method)
     return float(nu_fission @ phi), phi, D
 
 
-def _bracket(residual, f_zero, width, tolerance):
+def _bracket(
+    residual: Callable[[float], float | None],
+    f_zero: float,
+    width: float,
+    tolerance: float,
+) -> tuple[float, float, float, float, int]:
     """Bracket the critical buckling, staying inside the physical region.
 
     ``residual`` decreases monotonically with buckling: more leakage means a
@@ -325,7 +342,7 @@ def critical_spectrum(
     if np.any(transport <= 0.0):
         raise InputError("transport cross section must be positive")
 
-    def residual(b2):
+    def residual(b2: float) -> float | None:
         """``k - target_k`` at one buckling, or None outside the physical region."""
         k, _, _ = _k_of_buckling(
             b2, total, scatter, nu_fission, chi, transport, method
