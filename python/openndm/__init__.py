@@ -24,6 +24,8 @@ the only part of the package that needs OpenMC installed (FR-OMC-14).
 
 from __future__ import annotations
 
+from types import ModuleType
+
 from . import _core
 from .channel import ChannelModel, PinGeometry, absolute_power
 from .exceptions import (
@@ -126,7 +128,7 @@ __all__ = [
 ]
 
 
-def __getattr__(name):
+def __getattr__(name: str) -> ModuleType:
     """Import ``openndm.gc`` only when it is asked for (FR-OMC-14).
 
     Importing it eagerly would make ``import openndm`` pull in OpenMC.
