@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 
 import numpy as np
@@ -340,11 +340,21 @@ class Transient:
     def __init__(self, model: Model, settings: Settings) -> None:
         self._model = model
         self._settings_ = settings
+        self._history: list[TransientStep] = []
 
     @property
     def time(self) -> float:
         """Seconds since the transient started."""
         return self._model._solver.transient_time
+
+    @property
+    def history(self) -> tuple[TransientStep, ...]:
+        """Every step taken so far, oldest first (FR-KIN-6).
+
+        One record per :meth:`step`, so the series grows with the transient.
+        A step that raised is not in it.
+        """
+        return tuple(self._history)
 
     @property
     def precursors(self) -> np.ndarray:
@@ -410,7 +420,7 @@ class Transient:
             else self._model._settings(settings, overrides)
         )
         record = self._model._solver.step(float(dt), resolved._s)
-        return TransientStep(
+        completed = TransientStep(
             time=record.time,
             dt=record.dt,
             total_power=record.total_power,
@@ -419,6 +429,8 @@ class Transient:
             inner_iterations=record.inner_iterations,
             converged=record.converged,
         )
+        self._history.append(completed)
+        return completed
 
     def __repr__(self) -> str:
         return f"<Transient t={self.time:.6g}s>"
@@ -436,11 +448,19 @@ class CoupledTransientStep:
         Total power at the end of the step, W.
     peak_node_power : float
         Largest node power at the end of the step, W.
+    peak_temperatures : Mapping[str, float]
+        Largest temperature at the end of the step, K, under the name the
+        thermal solver gives each field.
+    mean_temperatures : Mapping[str, float]
+        Mean temperature over the thermal solver's own nodes, K, unweighted,
+        under the same names.
     """
 
     neutronics: TransientStep
     power: float
     peak_node_power: float
+    peak_temperatures: Mapping[str, float]
+    mean_temperatures: Mapping[str, float]
 
     @property
     def time(self) -> float:
@@ -474,11 +494,22 @@ class CoupledTransient:
         self._apply_state = apply_state
         self._watts_per_unit = watts_per_unit
         self._node_power = transient.fission_power * watts_per_unit
+        self._history: list[CoupledTransientStep] = []
 
     @property
     def time(self) -> float:
         """Seconds since the transient started."""
         return self._transient.time
+
+    @property
+    def history(self) -> tuple[CoupledTransientStep, ...]:
+        """Every step taken so far, oldest first (FR-KIN-6).
+
+        One record per :meth:`step`, so the series grows with the transient.
+        A step that raised is not in it. The neutronic series alone is
+        :attr:`Transient.history` on :attr:`transient`.
+        """
+        return tuple(self._history)
 
     @property
     def transient(self) -> Transient:
@@ -539,11 +570,19 @@ class CoupledTransient:
             for name, value in self._thermal.get_densities().items()
         }
         self._apply_state(temperatures, densities)
-        return CoupledTransientStep(
+        completed = CoupledTransientStep(
             neutronics=record,
             power=float(self._node_power.sum()),
             peak_node_power=float(self._node_power.max()),
+            peak_temperatures={
+                name: float(value.max()) for name, value in temperatures.items()
+            },
+            mean_temperatures={
+                name: float(value.mean()) for name, value in temperatures.items()
+            },
         )
+        self._history.append(completed)
+        return completed
 
     def __repr__(self) -> str:
         return f"<CoupledTransient t={self.time:.6g}s>"
