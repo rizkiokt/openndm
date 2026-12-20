@@ -71,6 +71,21 @@ class AdiabaticLump:
         return {}
 
 
+class LayeredLump(AdiabaticLump):
+    """An adiabatic lump whose nodes hold a spread of temperatures.
+
+    The spread is what a peak and a mean are read from; one node cannot tell
+    the two apart.
+    """
+
+    def __init__(self, temperatures):
+        self.temperature = np.asarray(temperatures, dtype=float)
+        self.power = np.zeros_like(self.temperature)
+
+    def advance(self, dt):
+        self.temperature = self.temperature + dt
+
+
 class SteadyOnly:
     """A thermal solver that cannot be stepped in time."""
 
@@ -309,6 +324,35 @@ def test_the_node_fission_power_sums_to_the_step_total():
     transient = model.start_transient()
     record = transient.step(1.0e-3)
     assert transient.fission_power.sum() == pytest.approx(record.total_power)
+
+
+def test_the_coupled_history_holds_every_step_and_its_neutronics():
+    model, _ = _point_kinetics_model()
+    model.solve()
+    coupled = model.start_coupled_transient(
+        AdiabaticLump(), lambda *_: None, total_power=INITIAL_POWER
+    )
+    assert coupled.history == ()
+
+    steps = [coupled.step(1.0e-3) for _ in range(3)]
+
+    assert coupled.history == tuple(steps)
+    assert coupled.transient.history == tuple(step.neutronics for step in steps)
+
+
+def test_the_coupled_history_summarises_the_thermal_state():
+    """The state recorded is the one at the end of the step, after advance."""
+    model, _ = _point_kinetics_model()
+    model.solve()
+    lump = LayeredLump([500.0, 600.0, 700.0])
+    coupled = model.start_coupled_transient(
+        lump, lambda *_: None, total_power=INITIAL_POWER
+    )
+
+    record = coupled.step(1.0)
+
+    assert record.peak_temperatures == pytest.approx({"fuel_temperature": 701.0})
+    assert record.mean_temperatures == pytest.approx({"fuel_temperature": 601.0})
 
 
 def test_a_thermal_solver_that_cannot_advance_is_refused():
