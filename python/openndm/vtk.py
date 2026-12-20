@@ -14,7 +14,7 @@ from __future__ import annotations
 import os
 from collections.abc import Mapping
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, TextIO
 
 import numpy as np
 from numpy.typing import ArrayLike
@@ -22,6 +22,7 @@ from numpy.typing import ArrayLike
 from .exceptions import InputError
 
 if TYPE_CHECKING:
+    from .geometry import Geometry
     from .model import Model, Result
 
 __all__ = ["write_vtk"]
@@ -105,7 +106,7 @@ def write_vtk(
     return path
 
 
-def _active_nodes(geometry) -> np.ndarray:
+def _active_nodes(geometry: Geometry) -> np.ndarray:
     """Node index of every active lattice position, shape ``(n_nodes,)``.
 
     In ``(z, y, x)`` lattice order, which is the order the cells are written.
@@ -114,7 +115,12 @@ def _active_nodes(geometry) -> np.ndarray:
     return mapping[mapping >= 0]
 
 
-def _cell_fields(result, geometry, nodes, extra) -> dict[str, np.ndarray]:
+def _cell_fields(
+    result: Result,
+    geometry: Geometry,
+    nodes: np.ndarray,
+    extra: Mapping[str, ArrayLike] | None,
+) -> dict[str, np.ndarray]:
     """Every array to be written as cell data, already in cell order."""
     flux = np.asarray(result.flux)
     fields: dict[str, np.ndarray] = {"power": np.asarray(result.power)[nodes]}
@@ -143,14 +149,14 @@ def _edges(widths: np.ndarray) -> np.ndarray:
     return np.concatenate([[0.0], np.cumsum(widths)])
 
 
-def _points(geometry) -> np.ndarray:
+def _points(geometry: Geometry) -> np.ndarray:
     """Corner coordinates of the full lattice in cm, x fastest, shape (n, 3)."""
     x, y, z = (_edges(w) for w in (geometry.dx, geometry.dy, geometry.dz))
     zz, yy, xx = np.meshgrid(z, y, x, indexing="ij")
     return np.column_stack([xx.ravel(), yy.ravel(), zz.ravel()])
 
 
-def _connectivity(geometry) -> np.ndarray:
+def _connectivity(geometry: Geometry) -> np.ndarray:
     """Return the eight corner point indices of each active cell, shape (n, 8)."""
     _, ny, nx = geometry.shape
     mapping = geometry.lattice_to_node.reshape(geometry.shape)
@@ -162,12 +168,19 @@ def _connectivity(geometry) -> np.ndarray:
     return np.column_stack(corners)
 
 
-def _numbers(values, fmt: str) -> str:
+def _numbers(values: ArrayLike, fmt: str) -> str:
     """Flatten an array into the whitespace-separated text a DataArray holds."""
     return " ".join(format(v, fmt) for v in np.asarray(values).ravel())
 
 
-def _write_array(f, name, values, vtk_type: str, *, components: int = 1) -> None:
+def _write_array(
+    f: TextIO,
+    name: str | None,
+    values: ArrayLike,
+    vtk_type: str,
+    *,
+    components: int = 1,
+) -> None:
     """Write one ``DataArray`` element.
 
     Floats carry 17 significant digits, which is what makes a written file
@@ -183,7 +196,13 @@ def _write_array(f, name, values, vtk_type: str, *, components: int = 1) -> None
     )
 
 
-def _write_grid(f, geometry, nodes, fields, k_eff: float) -> None:
+def _write_grid(
+    f: TextIO,
+    geometry: Geometry,
+    nodes: np.ndarray,
+    fields: Mapping[str, np.ndarray],
+    k_eff: float,
+) -> None:
     """Write the whole document, which is small enough to hold in one pass."""
     points = _points(geometry)
     cells = _connectivity(geometry)

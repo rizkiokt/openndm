@@ -21,7 +21,7 @@ if TYPE_CHECKING:
 __all__ = ["composition_map", "lattice_universes"]
 
 
-def _universe_grid(lattice) -> np.ndarray:
+def _universe_grid(lattice: openmc.RectLattice) -> np.ndarray:
     """Universe at each lattice position, indexed ``(k, j, i)``.
 
     ``j = 0`` is the lowest y. ``lattice.universes`` stores the highest row
@@ -43,7 +43,7 @@ def _universe_grid(lattice) -> np.ndarray:
     return grid
 
 
-def _outer_id(lattice) -> int | None:
+def _outer_id(lattice: openmc.RectLattice) -> int | None:
     """Id of the lattice's ``outer`` universe, or None when it has none."""
     return None if lattice.outer is None else lattice.outer.id
 

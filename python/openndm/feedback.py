@@ -90,7 +90,7 @@ class DopplerFeedback:
         reference_temperature: float,
         field: str = "absorption",
         groups: Sequence[int] | None = None,
-    ):
+    ) -> None:
         if field not in _FIELDS:
             raise InputError(
                 f"cannot apply feedback to {field!r}; choose from {list(_FIELDS)}"

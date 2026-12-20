@@ -43,7 +43,9 @@ class ConvergenceError(OpenNDMError):
         The last convergence measure reached.
     """
 
-    def __init__(self, message: str, iterations: int = 0, residual: float = 0.0):
+    def __init__(
+        self, message: str, iterations: int = 0, residual: float = 0.0
+    ) -> None:
         super().__init__(message)
         self.iterations = iterations
         self.residual = residual
