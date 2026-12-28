@@ -4,6 +4,10 @@ The specification states numeric targets; until this deck existed none of them
 had been run. A target without a machine is not a claim, so the hardware is
 named in the output and belongs with any number taken from it.
 
+The core is IAEA-derived and not the IAEA benchmark: it takes the radial map
+and the two-group data, on a uniform pitch with zero flux outer faces and no
+partial rod. No eigenvalue here compares with a published one.
+
 Run with ``python run.py``. ``--quick`` skips the thread sweep.
 """
 
@@ -157,7 +161,7 @@ def two_group_library() -> openndm.XSLibrary:
 
 
 def core_geometry(subdivide: int = 1, planes: int = AXIAL_PLANES):
-    """IAEA quarter core extruded to the NFR-PERF-1 axial mesh."""
+    """IAEA-derived quarter core extruded to the NFR-PERF-1 axial mesh."""
     radial = radial_map_to_compositions()
     core = np.repeat(radial[np.newaxis, :, :], planes, axis=0)
     return openndm.Geometry.from_lattice(
@@ -247,8 +251,8 @@ number.
 TOTAL_POWER = 1.0e9
 """Thermal power of the modelled quarter core at full power, W.
 
-A gigawatt over the 58 fuel positions of the map is about 17 MW each, which
-against :data:`CHANNEL_MASS_FLOW` is about 35 K of rise on an average
+A gigawatt over the 52 fuel positions of the map is about 19 MW each, which
+against :data:`CHANNEL_MASS_FLOW` is about 39 K of rise on an average
 channel: where a PWR sits. The specification fixes neither number, so the
 pair sizes the thermal-hydraulic half of the problem rather than describing a
 reactor.
@@ -385,10 +389,10 @@ def shuffled_solve(warm_start: bool):
     """Time a re-solve after four assemblies have been swapped.
 
     ``refresh()`` is required: without it the solver keeps the cross sections
-    of the old loading pattern and returns an answer 366 pcm out, which looks
+    of the old loading pattern and returns an answer 675 pcm out, which looks
     entirely plausible.
     """
-    swaps = [(0, 40), (1, 41), (2, 42), (3, 43)]
+    swaps = [(0, 40), (1, 41), (2, 42), (3, 33)]
     model = openndm.Model(
         core_geometry(),
         two_group_library(),
@@ -428,7 +432,7 @@ SCALING_SUBDIVIDE = 3
 """Radial subdivision of the thread-scaling case.
 
 NFR-PERF-7 applies above 1e5 nodes x groups and the NFR-PERF-2 problem is
-only 57600, so the requirement has to be tested on a larger one than it.
+only 52992, so the requirement has to be tested on a larger one than it.
 """
 
 

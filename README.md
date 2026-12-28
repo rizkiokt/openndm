@@ -184,16 +184,16 @@ have caught, two of which fail silently — see
 | Deck | Reference | Result |
 |---|---|---|
 | Bare cuboid, analytic | `k = νΣf / (Σa + D B²)` | nodal kernels 0.01 pcm at 32 nodes/side |
-| IAEA-2D PWR | published `k_eff = 1.02959` | SANM **+21.5 pcm** at one node per assembly |
-| IAEA-3D PWR | published `k_eff = 1.02903` | SANM **+69.2 pcm** at a 20 cm axial mesh |
+| IAEA-2D PWR | published `k_eff = 1.029585` | NEM **+0.2**, SANM **+6.0 pcm** at 2×2 nodes per assembly; assembly powers within 0.05% at 4×4 |
+| IAEA-3D PWR | published `k_eff = 1.02903` | NEM **+2.6**, SANM **+10.5 pcm** at 2×2 nodes per assembly, 10 cm layers |
 | BIBLIS-2D PWR | published `k_eff = 1.02511` | SANM **−1.4 pcm** at one node per assembly |
 | NEACRP rod ejection, initial states | published critical boron | within **3.5 ppm** cold, **2.1 ppm** coupled at full power |
 | LMW transient | none in the specification | reported, not compared |
 
 All four static decks meet the specification's 100 pcm acceptance
-criterion. See [`benchmarks/README.md`](benchmarks/README.md) for the full
-convergence tables and for the two transcription errors the structural invariants now
-catch.
+criterion. IAEA results published with 0.4.0 and earlier used a wrong core and
+are superseded. See [`benchmarks/README.md`](benchmarks/README.md) for the full
+convergence tables and for what was wrong.
 
 ## Documentation
 

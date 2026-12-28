@@ -16,21 +16,37 @@ import pytest
 
 import openndm
 
+import conftest
 from conftest import IAEA_2D_REFERENCE, IAEA_3D_REFERENCE, IAEA_MAP, chain_library
 
 BENCHMARKS = Path(__file__).resolve().parents[2] / "benchmarks"
 sys.path.insert(0, str(BENCHMARKS))
 
 from common import (  # noqa: E402
+    AXIAL_REFLECTOR,
     CORE_HEIGHT,
+    FULL_CORE_FUEL_ASSEMBLIES,
     IAEA_ORDER,
     IAEA_RADIAL_MAP,
-    ROD_TIP_HEIGHT,
+    IAEA_WIDTHS,
+    PARTIAL_ROD_POSITION,
+    PARTIAL_ROD_TIP_HEIGHT,
+    benchmark_settings,
     check_radial_map,
+    full_core_fuel_assemblies,
 )
 
 ACCEPTANCE_PCM = 100.0
 """Specification acceptance criterion for a static benchmark, in pcm."""
+
+REFINED_2D_PCM = 2.0
+"""Limit on IAEA-2D at four nodes per assembly, in pcm. Measured: 0.1."""
+
+REFINED_3D_PCM = 15.0
+"""Limit on IAEA-3D at 10 cm nodes, in pcm. Measured: NEM +3.1, SANM +10.8."""
+
+ASSEMBLY_POWER_TOLERANCE = 2.0e-3
+"""Relative limit on each IAEA-2D assembly power. Measured: 5e-4."""
 
 
 def _deck(name):
@@ -57,18 +73,38 @@ def pcm(k, reference):
 
 
 def test_radial_map_invariants_hold():
-    """Symmetry and an edge-connected fuel-1 band.
-
-    A single dropped cell in the peripheral band is worth about 80 pcm and has
-    no other visible symptom, which is exactly how it survived the first
-    transcription of this deck.
-    """
+    """Symmetry, an edge-connected fuel-1 band and the fuel assembly count."""
     check_radial_map()
+
+
+def test_radial_map_unfolds_to_the_full_core():
+    """An earlier map was symmetric and connected, and had 201 assemblies."""
+    assert full_core_fuel_assemblies(IAEA_RADIAL_MAP) == FULL_CORE_FUEL_ASSEMBLIES
+    assert FULL_CORE_FUEL_ASSEMBLIES == 1 + 4 * 7 + 4 * 37
+
+
+def test_a_map_with_an_extra_fuel_assembly_is_refused():
+    oversized = IAEA_RADIAL_MAP.copy()
+    oversized[6, 5] = oversized[5, 6] = 1
+    with pytest.raises(ValueError, match="fuel assemblies"):
+        check_radial_map(oversized)
 
 
 def test_conftest_map_matches_the_benchmark_deck():
     """The verification suite and the deck must not drift apart."""
     assert np.array_equal(IAEA_MAP, IAEA_RADIAL_MAP)
+    assert conftest.IAEA_WIDTHS == IAEA_WIDTHS
+
+
+def test_conftest_core_matches_the_benchmark_deck(tight):
+    """Same core, same buckling, same boundaries: the same eigenvalue."""
+    suite = openndm.Model(
+        conftest.iaea_geometry(),
+        conftest.iaea_library(buckling=conftest.IAEA_2D_BUCKLING),
+        tight,
+    )
+    deck = openndm.Model(*_deck("iaea2d").build(), tight)
+    assert suite.solve().k_eff == deck.solve().k_eff
 
 
 def test_performance_deck_library_matches_the_test_suite_copy():
@@ -119,12 +155,6 @@ def test_performance_deck_reports_every_target():
     assert "FR-OPT-3" in targets
 
 
-def test_map_is_not_accidentally_symmetric_only_in_shape():
-    """The fuel-1 band steps inward by exactly one cell per row on the taper."""
-    counts = [int((row == 1).sum()) for row in IAEA_RADIAL_MAP]
-    assert counts[4:7] == [2, 2, 2], counts
-
-
 def test_iaea_2d_sanm_reproduces_the_reference_at_one_node_per_assembly():
     """The headline nodal result: one node per assembly, 20 cm mesh."""
     geometry, library = _deck("iaea2d").build(subdivide=1)
@@ -141,6 +171,29 @@ def test_iaea_2d_all_kernels_reproduce_the_reference_when_refined(kernel):
     assert abs(error) < ACCEPTANCE_PCM, f"{kernel}: {error:+.1f} pcm"
 
 
+@pytest.mark.parametrize("kernel", ["nem", "sanm"])
+def test_iaea_2d_refined_nodal_solve_lands_on_the_reference(kernel):
+    """The coarse 100 pcm criterion once passed on a wrong core."""
+    geometry, library = _deck("iaea2d").build(subdivide=4)
+    model = openndm.Model(geometry, library, benchmark_settings())
+    error = pcm(model.solve(kernel=kernel).k_eff, IAEA_2D_REFERENCE)
+    assert abs(error) < REFINED_2D_PCM, f"{kernel}: {error:+.2f} pcm"
+
+
+@pytest.mark.parametrize("kernel", ["nem", "sanm"])
+def test_iaea_2d_assembly_powers_match_the_published_map(kernel):
+    """Every assembly against ANL-7416, which an eigenvalue cannot stand in for."""
+    deck = _deck("iaea2d")
+    subdivide = 4
+    geometry, library = deck.build(subdivide=subdivide)
+    result = openndm.Model(geometry, library, benchmark_settings()).solve(kernel=kernel)
+    power = deck.assembly_power(result, subdivide)
+    published = deck.published_assembly_power()
+    assert np.array_equal(power > 0, published > 0)
+    assert published[0, 0] == pytest.approx(0.7456, abs=2.0e-4)
+    np.testing.assert_allclose(power, published, rtol=ASSEMBLY_POWER_TOLERANCE)
+
+
 @pytest.mark.slow
 def test_iaea_2d_converges_under_refinement():
     """Refining must not walk the answer away from the reference."""
@@ -149,15 +202,16 @@ def test_iaea_2d_converges_under_refinement():
     for sub in (2, 4, 8):
         geometry, library = deck.build(subdivide=sub)
         errors.append(pcm(_solve(geometry, library).k_eff, IAEA_2D_REFERENCE))
-    assert all(abs(e) < 20.0 for e in errors), errors
-    assert abs(errors[-1] - errors[-2]) < 2.0, errors
+    assert all(abs(e) < 10.0 for e in errors), errors
+    assert abs(errors[-1] - errors[-2]) < 1.0, errors
 
 
 def test_iaea_2d_power_distribution_is_physical():
     geometry, library = _deck("iaea2d").build(subdivide=1)
     radial = _solve(geometry, library).radial_power()
-    powered = radial[radial > 0]
-    assert powered.mean() == pytest.approx(1.0)
+    powered = radial > 0
+    area = np.outer(geometry.dy, geometry.dx)
+    assert np.average(radial[powered], weights=area[powered]) == pytest.approx(1.0)
     compositions = np.where(IAEA_RADIAL_MAP == 0, -1, IAEA_RADIAL_MAP - 1)
     rodded = compositions == 2
     fuel = np.isin(compositions, [0, 1])
@@ -180,7 +234,15 @@ def test_iaea_3d_axial_mesh_converges():
     assert abs(pcm(fine, IAEA_3D_REFERENCE)) < ACCEPTANCE_PCM
 
 
-def test_iaea_3d_rod_tip_lands_on_a_plane_boundary():
+@pytest.mark.slow
+@pytest.mark.parametrize("kernel", ["nem", "sanm"])
+def test_iaea_3d_refined_nodal_solve_lands_on_the_reference(kernel):
+    geometry, library = _deck("iaea3d").build(dz_target=10.0, subdivide=2)
+    error = pcm(_solve(geometry, library, kernel).k_eff, IAEA_3D_REFERENCE)
+    assert abs(error) < REFINED_3D_PCM, f"{kernel}: {error:+.1f} pcm"
+
+
+def test_iaea_3d_partial_rod_tip_lands_on_a_plane_boundary():
     """Smearing a rod tip across a node is worth tens of pcm.
 
     It shows up as an axial mesh that refuses to converge monotonically, which
@@ -188,43 +250,39 @@ def test_iaea_3d_rod_tip_lands_on_a_plane_boundary():
     """
     deck = _deck("iaea3d")
     for dz_target in (20.0, 10.0, 5.0, 4.0):
-        dz, n_unrodded = deck.axial_mesh(dz_target)
-        height_below_tip = sum(dz[1 : 1 + n_unrodded])
-        assert height_below_tip == pytest.approx(ROD_TIP_HEIGHT), dz_target
+        dz, n_below_tip = deck.axial_mesh(dz_target)
+        height_below_tip = sum(dz[1 : 1 + n_below_tip])
+        assert height_below_tip == pytest.approx(PARTIAL_ROD_TIP_HEIGHT), dz_target
         assert sum(dz[1:-1]) == pytest.approx(CORE_HEIGHT)
 
 
-def test_iaea_3d_rods_occupy_the_upper_core_not_the_lower():
-    """Guards the orientation of the 80 cm.
+def test_iaea_3d_rods_are_where_the_specification_draws_them():
+    """ANL-7416 Supplement 2, Problem 11, Figs. 1 and 2.
 
-    Reading it as an insertion depth measured down from the top of the core,
-    rather than as the height of the rod tips above the core bottom, leaves
-    k_eff about 1700 pcm high and nothing else looks wrong.
-
-    Plane 0 is the bottom reflector and planes 1 to 4 are the lower 80 cm.
+    The rods of the radial map run the full height of the core. The partial
+    rod spans z = 280 to 360 cm. All of them pass through the top reflector.
     """
-    deck = _deck("iaea3d")
-    geometry, _ = deck.build(dz_target=20.0)
-    nz, ny, nx = geometry.shape
-    mapping = geometry.lattice_to_node.reshape(nz, ny, nx)
-    compositions = geometry.compositions
-    rodded_fuel = IAEA_ORDER.index("fuel_2_rodded")
+    geometry, _ = _deck("iaea3d").build(dz_target=20.0)
+    lattice = geometry.expand(geometry.compositions.astype(float), fill=-1.0)
+    middle = np.cumsum(geometry.dz) - np.asarray(geometry.dz) / 2.0
 
-    def plane_has_rodded_fuel(k):
-        nodes = mapping[k][mapping[k] >= 0]
-        return bool((compositions[nodes] == rodded_fuel).any())
+    full_rods = IAEA_RADIAL_MAP == 1 + IAEA_ORDER.index("fuel_2_rodded")
+    partial_rod = np.zeros_like(full_rods)
+    partial_rod[PARTIAL_ROD_POSITION] = True
+    in_core = (middle > AXIAL_REFLECTOR) & (middle < AXIAL_REFLECTOR + CORE_HEIGHT)
+    partial_rod_tip = 280.0
 
-    bottom_reflector = 0
-    first_rodded_plane = 5
-    assert not plane_has_rodded_fuel(bottom_reflector)
-    for k in range(1, first_rodded_plane):
-        assert not plane_has_rodded_fuel(k), f"plane {k} should be below the tip"
-    for k in range(first_rodded_plane, nz - 1):
-        assert plane_has_rodded_fuel(k), f"plane {k} should be rodded"
+    for z, active, plane in zip(middle, in_core, lattice, strict=True):
+        rodded_fuel = plane == IAEA_ORDER.index("fuel_2_rodded")
+        rodded_reflector = plane == IAEA_ORDER.index("reflector_rodded")
+        inserted = full_rods | (partial_rod & (z > partial_rod_tip))
+        above_the_core = z > AXIAL_REFLECTOR + CORE_HEIGHT
+        assert np.array_equal(rodded_fuel, inserted & active), z
+        assert np.array_equal(rodded_reflector, inserted & above_the_core), z
 
 
 def test_iaea_3d_axial_profile_is_bottom_peaked():
-    """Rods in the upper core push the power down, not up."""
+    """The partial rod enters from the top and pushes the power down."""
     geometry, library = _deck("iaea3d").build(dz_target=20.0)
     axial = _solve(geometry, library).axial_power()
     assert axial[0] == 0.0 and axial[-1] == 0.0

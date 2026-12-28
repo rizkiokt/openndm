@@ -45,12 +45,12 @@ difference    = -12 pcm  (0.2 sigma)
 ```
 
 Notebook 3 shows why a nodal kernel is worth the extra work. On the IAEA-2D
-core at one node per assembly, a 20 cm mesh:
+core at 2x2 nodes per assembly, a 10 cm mesh:
 
 ```
-FDM  1.033324  (+373.4 pcm)
-NEM  1.028412  (-117.8 pcm)
-SANM 1.029553  (  -3.7 pcm)
+FDM  1.029373  ( -21.2 pcm)
+NEM  1.029587  (  +0.2 pcm)
+SANM 1.029645  (  +6.0 pcm)
 ```
 
 Notebook 4 finds the critical boron concentration in five solves and then

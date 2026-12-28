@@ -80,7 +80,7 @@ feedback, LMW and the NEACRP static cases) and M8 (VTK export).
 | FR-MODE-2 | done | Reuses the coupling coefficients converged by a forward solve. |
 | FR-MODE-3 | done | Verified against exact algebra in a leakage-free box, and against a method of manufactured solutions for the full multi-group operator. |
 | FR-MODE-4 | done | Secant with a bisection fallback; the boron model is supplied by the caller. `evaluate_state=` replaces the single static solve with any callable returning a `Result`, which is what composes the search with FR-MODE-6: a coupled boron search evaluates each candidate against a converged thermal-hydraulic state rather than an isolated one. |
-| FR-MODE-5 | done | `ControlRodBank` and `ControlRods` give banks a radial map, a composition substitution and a position in steps on KOMODO's `%CROD` convention. Verified against `benchmarks/iaea3d`, which places the same rods by hand, node for node. `worth_curve` returns integral and differential worth over a sequence of static solves, for one bank or a prepared multi-bank sequence, warm starting between points; it agrees with worth computed from two direct solves to 0.01 pcm. A partially rodded node takes a homogenised mixture written into a spare composition: volume-weighted from `insert`, flux-weighted through `converge_cusping`, which iterates solve and re-weight. Against a fine-mesh reference the largest error falls 784 -> 259 -> 55 pcm across no cusping, volume and flux weighting, the last being the size of the coarse mesh's own discretisation error. |
+| FR-MODE-5 | done | `ControlRodBank` and `ControlRods` give banks a radial map, a composition substitution and a position in steps on KOMODO's `%CROD` convention. Verified against `benchmarks/iaea3d`, which places the same rods by hand, node for node, as one fully inserted bank and one partial. `worth_curve` returns integral and differential worth over a sequence of static solves, for one bank or a prepared multi-bank sequence, warm starting between points; it agrees with worth computed from two direct solves to 0.01 pcm. A partially rodded node takes a homogenised mixture written into a spare composition: volume-weighted from `insert`, flux-weighted through `converge_cusping`, which iterates solve and re-weight. Against a fine-mesh reference the largest error falls 784 -> 259 -> 55 pcm across no cusping, volume and flux weighting, the last being the size of the coarse mesh's own discretisation error. |
 | FR-MODE-6 | done | `Model.solve_coupled`: solve, hand the power to a `ThermalSolver`, push what comes back into the cross sections, repeat until the node power stops moving. The feedback model stays in the caller's `apply_state`, the way `search_boron` keeps the boron model in the caller's hands. A library with no temperature dependence returns the uncoupled eigenvalue to 1e-12 in one iteration; on a test slab with a 5% Doppler swing the loop converges in 10 iterations and moves `k_eff` by -3590 pcm, monotonically in power. Every iteration calls `refresh()`, which keeps the flux and `D̂`, so with `warm_start=True` each solve starts from the last. Exercised against a published reference by `benchmarks/neacrp`: a boron search evaluated against a converged coupled state reaches the NEACRP critical boron within 2.1 ppm and the core-average Doppler temperature within 1.2 K on all three full power cases. |
 | FR-MODE-7 | done | `Model.start_coupled_transient` steps the neutronics on the thermal state at the start of the step, then advances any `TransientThermalSolver` on the power at its end. `PinConduction.step` stores heat in the pellet rings and the cladding; `ChannelModel.advance` heats the coolant with the heat leaving the cladding, and the coolant stores none of its own. The feedback is lagged one step, so the scheme is first order: a Doppler burst converges on point kinetics with feedback at order 1.0, and a null transient from `solve_coupled` holds its power to 1e-10 over 2 s. See [`theory.md`](theory.md) §13 and §14. |
 | FR-MODE-8 | done | `Model.sweep`, reusing geometry and library, warm starting by default. |
@@ -128,7 +128,7 @@ like it.
 |---|---|---|
 | FR-OPT-1 | done | No filesystem access anywhere in build/solve/read/mutate/re-solve. |
 | FR-OPT-2 | done | The GIL is released for the whole solve. |
-| FR-OPT-3 | partial | `Model.refresh()` keeps the flux and `D̂`, so warm start survives a perturbation. On a shuffled loading pattern that changes k by 371 pcm it takes 18 outers against 20 cold, **1.15×**, not ≥2×. Eight single swaps of 110–710 pcm give 1.0–1.6×. The warm start begins an order of magnitude closer, but the outer error falls only by about 0.65 per iteration, so one decade saves few outers. Reaching 2× needs faster outer convergence, not a better guess. |
+| FR-OPT-3 | partial | `Model.refresh()` keeps the flux and `D̂`, so warm start survives a perturbation. On a shuffled loading pattern that changes k by 675 pcm it takes 19 outers against 21 cold, **1.09×**, not ≥2×. Eight single swaps of 110–710 pcm gave 1.0–1.6× on the core map used through 0.4.0. The warm start begins an order of magnitude closer, but the outer error falls only by about 0.65 per iteration, so one decade saves few outers. Reaching 2× needs faster outer convergence, not a better guess. |
 | FR-OPT-4 | done | Fixed-size chunked reductions; tested bit-identical on 1, 2, 4 and 8 threads. |
 | FR-OPT-5 | done | Zero-copy numpy views with keep-alive, through pybind11 rather than xtensor. |
 | FR-OPT-6 | done | Typed exceptions on every path; nothing aborts. |
@@ -160,13 +160,13 @@ like it.
 
 | ID | State | Notes |
 |---|---|---|
-| NFR-PERF-1 | done | 181 ms against < 1 s, single-threaded. |
-| NFR-PERF-2 | done | 1.9 s against < 10 s, single-threaded, on a synthetic eight-group library. |
-| NFR-PERF-3 | done | 0.42 s against < 5 s in four Picard iterations, single-threaded and warm started, so each iteration resumes from the flux of the one before. The IAEA data is a single state point and carries no temperature dependence, so `benchmarks/performance` branches it on a 5% absorption swing of its own over 940 K of fuel temperature, and couples it to one closed channel per assembly at 90 kg/s, a gigawatt over the quarter core. Those numbers size the problem; the eigenvalue the loop lands on is not an IAEA number. |
+| NFR-PERF-1 | done | 108 ms against < 1 s, single-threaded. |
+| NFR-PERF-2 | done | 2.5 s against < 10 s, single-threaded, on a synthetic eight-group library. |
+| NFR-PERF-3 | done | 0.32 s against < 5 s in five Picard iterations, single-threaded and warm started, so each iteration resumes from the flux of the one before. The IAEA data is a single state point and carries no temperature dependence, so `benchmarks/performance` branches it on a 5% absorption swing of its own over 940 K of fuel temperature, and couples it to one closed channel per assembly at 90 kg/s, a gigawatt over the quarter core. Those numbers size the problem; the eigenvalue the loop lands on is not an IAEA number. |
 | NFR-PERF-4 | not started | Names adaptive time stepping, which is not implemented. A fixed-step rod ejection can be timed but is not the stated case. |
-| NFR-PERF-5 | done | 70 MB peak resident against < 500 MB, interpreter included. |
-| NFR-PERF-6 | done | 104 ms against < 0.3 s. Passes on the clock; warm started since #82, see FR-OPT-3. |
-| NFR-PERF-7 | **failed** | 32% parallel efficiency on eight threads against a 60% target, on 16200 nodes at eight groups. 25% at 28800 nodes, so not a small-problem artefact. The serial ILU0 triangular solves are the cause; see FR-SOL-7. |
+| NFR-PERF-5 | done | 52 MB peak resident against < 500 MB, interpreter included. |
+| NFR-PERF-6 | done | 98 ms against < 0.3 s. Passes on the clock; warm started since #82, see FR-OPT-3. |
+| NFR-PERF-7 | **failed** | 32% parallel efficiency on eight threads against a 60% target, on 14904 nodes at eight groups. 23% at 26496 nodes, so not a small-problem artefact. The serial ILU0 triangular solves are the cause; see FR-SOL-7. |
 | NFR-QA-1 | partial | Catch2 for C++ and pytest for Python. Coverage is collected in CI but the 80% line coverage gate is not enforced, and the percentage the job prints is not the core's: Catch2's own sources are counted into it, and the units no C++ test enters are missing from it altogether. Measured over `src/` and `include/openndm/` with those units counted at zero, the C++ unit tests reach 607 of 1827 lines, 33.2%: 69% to 97% in `geometry.cpp`, `matrix.cpp`, `precursors.cpp`, `xslib.cpp` and `kernel_common.h`, and nothing at all in `solver.cpp`, `cmfd.cpp` and the four kernel units, which only the Python suite enters and that run is not instrumented. |
 | NFR-QA-2 | partial | The static decks and LMW are solved by `pytest` in CI, and `benchmarks/analytic/run.py` runs there too. `benchmarks/neacrp` is checked in CI for its data only; its coupled cases are run by hand, and `benchmarks/performance` is not in CI. The four static decks meet the 100 pcm acceptance criterion: IAEA-2D, IAEA-3D, BIBLIS-2D and the analytic cuboid, the last against exact algebra rather than a published reference. `benchmarks/lmw` is a transient whose specification states the scenario and not the answer, so it is tested for the conventions it depends on and the shape it produces, and its power history is reported rather than scored. |
 | NFR-QA-3 | done | Linux gcc and clang, macOS clang, Python 3.10 to 3.13, all green. Windows is not built and is not documented as WSL-only. The OpenMC coupling job runs on manual dispatch only, because no stable public nuclear data URL exists to hard-code; see `tests/validation/README.md`. |
@@ -219,10 +219,14 @@ the analytic bare cuboid, the nodal kernels converge to the closed-form
 eigenvalue at fourth order and FDM at second. Against the IAEA-2D core map,
 SANM and NEM — which close their two-node problems by entirely different
 routes — agree to the last digit printed from four nodes per assembly onward.
-SANM at one node per assembly lands 27.8 pcm from the mesh-converged
-eigenvalue, having lost a cancellation it used to benefit from (see below).
+Both converge on the published 1.029585, with every assembly power within
+0.05% of ANL-7416. At 2×2 nodes per assembly NEM is 0.2 pcm out and SANM 6.0.
 IAEA-2D, IAEA-3D and BIBLIS-2D reproduce their published eigenvalues inside
-the 100 pcm acceptance criterion.
+the 100 pcm acceptance criterion; IAEA-3D with NEM on one 20 cm node per
+assembly is the exception, at −103.0 pcm.
+
+IAEA results from 0.4.0 and earlier are superseded: the decks solved a
+different core. See `benchmarks/README.md`.
 
 The LMW deck establishes something different, because it has no reference to
 reproduce: it is the first problem to run rod banks, cusping, precursors and
@@ -259,12 +263,13 @@ every three-dimensional case worse. With the leakage fit corrected:
 | Bare cuboid observed order | 2.0 | 4.2 |
 | Manufactured solution, 32 per side | 1.13e-4 | 4.2e-6 |
 | Manufactured solution order | 2.8 | 3.8 to 4.7 |
-| IAEA-2D, NEM, 2 nodes per assembly | −20.7 pcm | +1.4 pcm |
-| IAEA-2D, SANM, 1 node per assembly | +2.5 pcm | +27.8 pcm |
+| Superseded IAEA-2D core, NEM, 2 nodes per assembly | −20.7 pcm | +1.4 pcm |
+| Superseded IAEA-2D core, SANM, 1 node per assembly | +2.5 pcm | +27.8 pcm |
 
 The last row is the price. SANM at one node per assembly was that close to the
 limit by cancellation rather than by accuracy — the boundary error ran against
 the coarse-mesh error on that particular problem — and the cancellation is
 gone. Every refinement of it, both kernels at every other mesh, and every
-problem with an analytic answer are better. The converged eigenvalue is
-unchanged at 1.029527.
+problem with an analytic answer are better. The last two rows compare the
+kernels on the core used through 0.4.0, against its own converged 1.029527;
+they are not errors against the benchmark.

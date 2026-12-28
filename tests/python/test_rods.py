@@ -246,57 +246,63 @@ def _iaea3d():
 
 
 @pytest.mark.slow
-def test_bank_reproduces_the_iaea3d_deck_node_for_node():
+def test_banks_reproduce_the_iaea3d_deck_node_for_node():
     """The acceptance test for the bank API, against an exact oracle.
 
     ``benchmarks/iaea3d`` places its rods by hand, assigning a rodded
-    composition plane by plane. Its axial mesh puts the rod tip exactly on a
-    plane boundary, which is precisely where a bank at a continuous position
-    must agree with it -- not to a tolerance, but node for node. Anything
-    else means the bank covers the wrong planes or the wrong columns.
+    composition plane by plane: one bank fully inserted and one with its tip
+    exactly on a plane boundary. That is precisely where banks at a continuous
+    position must agree with it -- not to a tolerance, but node for node.
+    Anything else means a bank covers the wrong planes or the wrong columns.
     """
     deck = _iaea3d()
     from common import (
         AXIAL_REFLECTOR,
         IAEA_BOUNDARIES,
-        ROD_TIP_HEIGHT,
+        IAEA_ORDER,
+        IAEA_WIDTHS,
+        PARTIAL_ROD_POSITION,
+        PARTIAL_ROD_TIP_HEIGHT,
         radial_map_to_compositions,
     )
 
     by_hand, library = deck.build(dz_target=20.0)
 
     radial = radial_map_to_compositions()
-    banked = radial == deck.FUEL_2_RODDED
+    full_columns = radial == deck.FUEL_2_RODDED
+    partial_columns = np.zeros_like(full_columns)
+    partial_columns[PARTIAL_ROD_POSITION] = True
+    unrodded = np.where(full_columns, IAEA_ORDER.index("fuel_2"), radial)
+    reflector = np.where(radial == openndm.INACTIVE, openndm.INACTIVE, deck.REFLECTOR)
     dz, _ = deck.axial_mesh(20.0)
-    core = np.empty((len(dz), 9, 9), dtype=int)
-    inactive = radial == openndm.INACTIVE
-    core[0] = np.where(inactive, openndm.INACTIVE, deck.REFLECTOR)
-    core[-1] = np.where(inactive, openndm.INACTIVE, deck.REFLECTOR)
-    for k in range(1, len(dz) - 1):
-        core[k] = np.where(banked, deck.FUEL_2, radial)
+    core = np.stack([reflector] + [unrodded] * (len(dz) - 2) + [reflector])
 
     withdrawn = openndm.Geometry.from_lattice(
         core,
-        pitch=(20.0, 20.0, 20.0),
+        pitch=20.0,
+        dx=IAEA_WIDTHS,
+        dy=IAEA_WIDTHS,
         dz=dz,
         boundaries={**IAEA_BOUNDARIES, "z_min": "vacuum", "z_max": "vacuum"},
-        outside="zero_flux",
+        outside="vacuum",
     )
-    bank = openndm.ControlRodBank(
-        "A",
-        columns=banked,
-        rodded={
-            deck.FUEL_2: deck.FUEL_2_RODDED,
-            deck.REFLECTOR: deck.REFLECTOR_RODDED,
-        },
-        zero_position=AXIAL_REFLECTOR,
-    )
-    rods = openndm.ControlRods(withdrawn, [bank])
-    rods.insert(A=ROD_TIP_HEIGHT)
+    substitution = {
+        IAEA_ORDER.index("fuel_2"): deck.FUEL_2_RODDED,
+        deck.REFLECTOR: deck.REFLECTOR_RODDED,
+    }
+    banks = [
+        openndm.ControlRodBank(
+            name, columns=columns, rodded=substitution, zero_position=AXIAL_REFLECTOR
+        )
+        for name, columns in (("full", full_columns), ("partial", partial_columns))
+    ]
+    rods = openndm.ControlRods(withdrawn, banks)
+    rods.insert(full=0.0, partial=PARTIAL_ROD_TIP_HEIGHT)
 
-    assert rods.tip_height("A") == pytest.approx(AXIAL_REFLECTOR + ROD_TIP_HEIGHT)
+    assert rods.tip_height("full") == pytest.approx(AXIAL_REFLECTOR)
+    assert rods.tip_height("partial") == pytest.approx(280.0)
     assert np.array_equal(withdrawn.compositions, by_hand.compositions), (
-        "the bank built a different core than the deck places by hand"
+        "the banks built a different core than the deck places by hand"
     )
 
     settings = openndm.Settings(verbosity=0)

@@ -11,7 +11,7 @@ import pytest
 import openndm
 from openndm.gc import composition_map, lattice_universes
 
-from conftest import IAEA_MAP, iaea_geometry, iaea_library
+from conftest import IAEA_MAP, iaea_library
 
 openmc = pytest.importorskip("openmc")
 
@@ -19,8 +19,8 @@ IAEA_PITCH = 20.0
 IAEA_BOUNDARIES = {
     "x_min": "reflective",
     "y_min": "reflective",
-    "x_max": "zero_flux",
-    "y_max": "zero_flux",
+    "x_max": "vacuum",
+    "y_max": "vacuum",
     "z_min": "reflective",
     "z_max": "reflective",
 }
@@ -122,16 +122,27 @@ def test_subdivision_passes_through_to_from_lattice():
 
 
 def test_the_same_core_gives_the_same_eigenvalue_as_the_hand_built_one(tight):
+    """On a uniform pitch, the only kind an OpenMC lattice has.
+
+    The benchmark halves the assemblies on the symmetry lines, so neither
+    eigenvalue here is an IAEA number.
+    """
     lattice, universes = _iaea_lattice()
     from_openmc = openndm.Geometry.from_openmc(
         lattice,
         domains=_iaea_domains(universes),
         dz=[IAEA_PITCH],
         boundaries=IAEA_BOUNDARIES,
-        outside="zero_flux",
+        outside="vacuum",
     )
     k_from_openmc = openndm.Model(from_openmc, iaea_library(), tight).solve().k_eff
-    k_by_hand = openndm.Model(iaea_geometry(), iaea_library(), tight).solve().k_eff
+    by_hand = openndm.Geometry.from_lattice(
+        np.where(IAEA_MAP == OUT_OF_CORE, openndm.INACTIVE, IAEA_MAP - 1),
+        pitch=IAEA_PITCH,
+        boundaries=IAEA_BOUNDARIES,
+        outside="vacuum",
+    )
+    k_by_hand = openndm.Model(by_hand, iaea_library(), tight).solve().k_eff
     assert k_from_openmc == k_by_hand
 
 

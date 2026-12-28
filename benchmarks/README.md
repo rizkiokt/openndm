@@ -6,14 +6,15 @@ own directory.
 | Deck | Type | Reference | Result | Status |
 |---|---|---|---|---|
 | `analytic/` | 1-group bare cuboid, 3D | Exact: `k = νΣf / (Σa + D B²)` | Nodal 0.01 pcm at 32 nodes/side, FDM 0.86 pcm at 64 | **Verified** |
-| `iaea2d/` | 2-group PWR, quarter core, 2D | Published `k_eff = 1.02959` | SANM +21.5 pcm at one node per assembly | **Verified** |
-| `iaea3d/` | 2-group PWR, quarter core, 3D | Published `k_eff = 1.02903` | SANM +69.2 pcm at 20 cm axial mesh | **Verified** |
+| `iaea2d/` | 2-group PWR, quarter core, 2D | Published `k_eff = 1.029585` | NEM +0.2, SANM +6.0 pcm at 2×2 nodes per assembly | **Verified** |
+| `iaea3d/` | 2-group PWR, quarter core, 3D | Published `k_eff = 1.02903` | NEM +2.6, SANM +10.5 pcm at 2×2 nodes per assembly, 10 cm layers | **Verified** |
 | `biblis2d/` | 2-group PWR, quarter core, 2D, 8 compositions | Published `k_eff = 1.02511` | SANM −1.4 pcm at one node per assembly | **Verified** |
 | `lmw/` | 2-group PWR rod transient, 3D | None in the specification | Power history, converged in mesh, not in time step | **Reported, not compared** |
 | `neacrp/` | 2-group PWR rod ejection, 3D, 11 compositions, coupled | Published critical boron, NEA/NSC/DOC(93)25 Table 3.1 | Boron within **3.5 ppm** cold and **2.1 ppm** coupled; Doppler within **1.2 K** | **Verified on boron and temperature; peaking open** |
 
 The specification's acceptance criterion is 100 pcm on `k_eff` for a static
-benchmark with a published solution. All four static decks meet it. LMW is a
+benchmark with a published solution. All four static decks meet it, though
+IAEA-3D with NEM needs more than one 20 cm node per assembly to. LMW is a
 transient and has no reference in the specification the deck was parsed from;
 what it is good for, and what it is not, is set out below.
 
@@ -50,107 +51,93 @@ difference coupling the nodal kernels ran at third order and were only about
 4× better than FDM. The one-node boundary problem and the linear transverse
 leakage fit at boundary nodes are what removed that term.
 
-## iaea2d — published reference 1.02959
+## iaea2d — published reference 1.029585
+
+ANL-7416 Supplement 2, Problem 11-A2. The assemblies on the two symmetry lines
+are half as wide, the outer reflector faces have no incoming current, and
+every region carries an axial buckling of 0.8e-4 cm^-2.
 
 ```
 nodes/asm  nodes                       FDM                     NEM                    SANM
-        1     75   1.033324 ( +373.4 pcm) 1.028690 (  -90.0 pcm) 1.029805 (  +21.5 pcm)
-        2    300   1.029580 (   -1.0 pcm) 1.029541 (   -4.9 pcm) 1.029594 (   +0.4 pcm)
-        4   1200   1.029088 (  -50.2 pcm) 1.029530 (   -6.0 pcm) 1.029530 (   -6.0 pcm)
-        8   4800   1.029331 (  -25.9 pcm) 1.029527 (   -6.3 pcm) 1.029527 (   -6.3 pcm)
-       16  19200   1.029470 (  -12.0 pcm) 1.029527 (   -6.3 pcm) 1.029527 (   -6.3 pcm)
-       24  43200   1.029501 (   -8.9 pcm) 1.029527 (   -6.3 pcm) 1.029527 (   -6.3 pcm)
+        1     69   1.032077 ( +249.2 pcm) 1.028810 (  -77.5 pcm) 1.030073 (  +48.8 pcm)
+        2    276   1.029373 (  -21.2 pcm) 1.029587 (   +0.2 pcm) 1.029645 (   +6.0 pcm)
+        4   1104   1.029127 (  -45.8 pcm) 1.029585 (   -0.0 pcm) 1.029586 (   +0.1 pcm)
+        8   4416   1.029390 (  -19.5 pcm) 1.029585 (   -0.0 pcm) 1.029585 (   -0.0 pcm)
+       16  17664   1.029528 (   -5.7 pcm) 1.029585 (   -0.0 pcm) 1.029585 (   -0.0 pcm)
 ```
 
-**SANM at two nodes per assembly lands 0.4 pcm from the published reference
-and 0.7 pcm from the mesh-converged eigenvalue**, and NEM 4.9. That is what a
-nodal method is for, and it is what a broken transverse leakage,
-discontinuity factor convention or two-node closure would destroy.
+**SANM and NEM converge on the published eigenvalue** from four nodes per
+assembly onward. The two kernels share only the transverse leakage fit: NEM
+closes its two-node problem with quartic polynomials, two moment equations and
+the coarse-mesh outer-face currents, while SANM uses analytic basis functions
+and the node-average constraint alone.
 
-Three things in this table are worth reading carefully.
+**Every assembly power is within 0.05% of ANL-7416** at four nodes per
+assembly, the centre at 0.7456. The reference is the extrapolated thermal flux
+of solution 11-A2-1, renormalised: every fuel has the same fission cross
+section, so the two are proportional. One node per assembly is not
+enough for the powers: the largest error there is 2.0% with NEM and 9.3% with
+SANM.
 
-**SANM and NEM converge to 1.029527 and stay there** from four nodes per
-assembly onward, agreeing with each other to the last digit printed. The two
-kernels share only the transverse leakage fit: NEM closes its two-node
-problem with quartic polynomials, two moment equations and the coarse-mesh
-outer-face currents, while SANM uses analytic basis functions and the
-node-average constraint alone. They have no reason to agree to that precision
-unless both are right.
-
-**The top-right cell is the one number this deck reports that got worse**
-when boundary faces stopped using a finite difference coupling: SANM at one
-node per assembly was 2.6 pcm from the converged value and is now 27.8. It
-was that close by cancellation, not by accuracy — the boundary error ran
-against the coarse-mesh reflector error on this particular problem, and 20 cm
-is a single node across a reflector. Every other cell in the nodal columns
-improved, NEM at two nodes per assembly by a factor of four.
-
-**FDM is non-monotone, and that is not a defect.** It starts 380 pcm high at
-20 cm, crosses the converged value between 10 and 5 cm, and then approaches
-it from below, reaching second order asymptotically (the error ratio over the
-last two refinements gives an observed order of 1.9). The crossover is two
-error terms of opposite sign: the 20 cm reflector is a single node on the
-coarsest mesh and badly under-resolved. Filling the out-of-core corner
-positions with reflector, which makes the domain a convex square, reproduces
-the same curve, so the re-entrant corners of the staircase boundary are not
-the cause.
+**FDM is non-monotone, and that is not a defect.** It starts 249 pcm high at
+20 cm, crosses the converged value, and approaches it from below at second
+order. ANL-7416's own mesh-centred finite difference does the same, and its
+9x9 value of 1.03208 is the 1.032077 above.
 
 ## iaea3d — published reference 1.02903
 
+ANL-7416 Supplement 2, Problem 11.
+
 ```
  radial     dz   nodes                       FDM                     NEM                    SANM
-      1   20.0    1425   1.031928 ( +289.8 pcm) 1.028310 (  -72.0 pcm) 1.029722 (  +69.2 pcm)
-      1   10.0    2700   1.031776 ( +274.6 pcm) 1.028704 (  -32.6 pcm) 1.029590 (  +56.0 pcm)
-      1    5.0    5250   1.031719 ( +268.9 pcm) 1.028718 (  -31.2 pcm) 1.029585 (  +55.5 pcm)
-      2   10.0   10800   1.029138 (  +10.8 pcm) 1.029399 (  +36.9 pcm) 1.029472 (  +44.2 pcm)
-      2    5.0   21000   1.029062 (   +3.2 pcm) 1.029412 (  +38.2 pcm) 1.029465 (  +43.5 pcm)
+      1   20.0    1311   1.031663 ( +263.3 pcm) 1.028000 ( -103.0 pcm) 1.029714 (  +68.4 pcm)
+      1   10.0    2484   1.031630 ( +260.0 pcm) 1.028281 (  -74.9 pcm) 1.029550 (  +52.0 pcm)
+      1    5.0    4830   1.031617 ( +258.7 pcm) 1.028294 (  -73.6 pcm) 1.029546 (  +51.6 pcm)
+      2   20.0    5244   1.028858 (  -17.2 pcm) 1.028778 (  -25.2 pcm) 1.029298 (  +26.8 pcm)
+      2   10.0    9936   1.028825 (  -20.5 pcm) 1.029056 (   +2.6 pcm) 1.029135 (  +10.5 pcm)
+      2    5.0   19320   1.028812 (  -21.8 pcm) 1.029070 (   +4.0 pcm) 1.029131 (  +10.1 pcm)
+      4   10.0   39744   1.028574 (  -45.6 pcm) 1.029051 (   +2.1 pcm) 1.029073 (   +4.3 pcm)
 ```
 
-FDM stays near +270 pcm down the first three rows because those refine only
-axially: the radial mesh is still one node per assembly, and no amount of
-axial refinement fixes a radial discretisation error. Subdividing radially
-brings it to +3 pcm.
+NEM on the coarsest mesh, one 20 cm node per assembly, is 103.0 pcm out and
+misses the 100 pcm criterion. 10 cm layers bring it inside.
 
-### Two things this deck gets right that are easy to get wrong
+| z, cm | contents |
+|---|---|
+| 0 to 20 | reflector |
+| 20 to 280 | the radial map; its rodded assemblies are rodded all the way down |
+| 280 to 360 | the same, plus the partial rod at `[2, 2]` |
+| 360 to 380 | reflector, rodded above every rod |
 
-**The 80 cm is the height of the rod tips above the bottom of the core, not
-an insertion depth measured down from the top.** The rods occupy the upper
-260 cm of the 340 cm core, from z = 100 cm to z = 360 cm. Reading it the
-other way round — rods only in the top 80 cm — leaves `k_eff` about 1700 pcm
-high, and nothing else about the solution looks wrong: the axial profile is
-still a plausible cosine, the power distribution is still physical, and the
-eigenvalue is the only symptom. `tests/python/test_benchmarks.py` asserts the
-orientation directly against the node compositions.
+**The axial mesh puts the partial rod's tip exactly on a plane boundary.**
+Smearing a rod tip across a node is worth tens of pcm and shows up as an axial
+mesh that refuses to converge monotonically. `axial_mesh()` chooses the plane
+counts above and below the tip separately, for any requested node height.
 
-**The axial mesh puts the rod tip exactly on a plane boundary.** Smearing a
-rod tip across a node is worth tens of pcm and shows up as an axial mesh that
-refuses to converge monotonically, which is easy to mistake for a solver
-problem. `axial_mesh()` chooses the plane counts for the rodded and unrodded
-sections separately so the tip always lands on a boundary, for any requested
-node height.
+## The IAEA core was wrong until after 0.4.0
 
-## The core map, and how it was checked
+IAEA results from 0.4.0 and earlier are superseded. Those decks solved a
+different core, wrong in every input except the cross sections:
 
-The quarter-core radial map lives in `benchmarks/common.py`. It has two
-structural invariants that `check_radial_map()` asserts and the test suite
-enforces:
+| | through 0.4.0 | specification |
+|---|---|---|
+| Fuel assemblies, full core | 201 | 177 |
+| Assemblies on the symmetry lines | full width | half width |
+| Outer reflector faces | zero flux | no incoming current |
+| 2D axial buckling | none | 0.8e-4 cm^-2 |
+| 3D rods in the map | upper 260 cm | full height |
+| 3D partial rod at `[2, 2]` | absent | upper 80 cm |
 
-1. It is symmetric about the diagonal.
-2. The peripheral fuel-1 band is **edge-connected** — a continuous one-cell
-   ring following the core outline.
+The errors cancelled. The 2D eigenvalue converged 6 pcm from the reference and
+the 3D one within 45 pcm, so both passed a 100 pcm criterion.
+The map had been adjusted until it was symmetric, had an unbroken fuel-1 band
+and gave the right eigenvalue, and the 3D rods were inverted for the same
+reason. Neither was checked against the specification.
 
-Both exist because the first transcription of this deck violated them, and
-neither violation had any symptom other than the eigenvalue:
-
-- One position pair disagreed across the diagonal, `(5,8)` against `(8,5)`.
-- One cell of the fuel-1 band was missing at `(5,5)`, which broke the ring
-  into two disconnected arcs and left rows 4, 5 and 6 with 2, 1 and 2 band
-  cells where the taper requires 2, 2 and 2.
-
-Restoring the missing cell moved `k_eff` by +75 pcm, from 81 pcm below the
-published reference to 6 pcm below it. A single assembly is worth roughly
-100 pcm in a core this size, which is exactly the scale of a dropped cell —
-and exactly small enough to be mistaken for a solver problem.
+The deck is now taken from KOMODO's `IAEA2D` and `IAEA3Ds` and checked against
+ANL-7416. Three tests would have caught the old one: the 177 assemblies, the
+published assembly powers, and limits of 2 pcm in 2D and 15 pcm in 3D on
+refined meshes.
 
 ## BIBLIS-2D — published reference 1.02511
 
@@ -186,9 +173,8 @@ source deck states 1.02511.
 So searching for a map that reproduced 1.02513 would have fitted a wrong
 core to a wrong number, and the result would have been indistinguishable
 from a pass. An 8x8 map over eight compositions has far too many degrees of
-freedom for that search to mean anything — unlike IAEA-2D, where the
-candidate was a single cell, the alternatives were physically incoherent,
-and the fix restored a visible structural regularity.
+freedom for that search to mean anything. The IAEA-2D map was fitted that way
+and was wrong, as set out above.
 
 What closed it was the specification, not more effort: the deck is now
 parsed from its source rather than transcribed, and lands 2.1 pcm out on the
@@ -294,53 +280,47 @@ number the specification states. It is not a correctness deck and has no
 reference eigenvalue; it is not run in CI, because timing on a shared runner is
 noisy enough to turn a performance gate into a disabled performance gate.
 
+The core is IAEA-derived: the IAEA radial map and two-group data, on a uniform
+pitch with zero flux outer faces and no partial rod.
+
 A target without a machine is not a claim, so the deck names the hardware,
 the governor, the build type and the compiler in its output. On an AMD Ryzen
 9 6900HX (8 physical cores, `powersave`, Release, OpenMP, g++):
 
 | case | target | measured | verdict |
 |---|---|---|---|
-| NFR-PERF-1 | < 1 s | 181 ms, 1800 nodes, 2 groups | pass |
-| NFR-PERF-2 | < 10 s | 1.9 s, 7200 nodes, 8 groups | pass |
-| NFR-PERF-5 | < 500 MB | 70 MB peak RSS | pass |
-| NFR-PERF-6 | < 0.3 s | 104 ms | pass |
-| FR-OPT-3 | >= 2x from warm start | 0.99x | **fail** |
+| NFR-PERF-1 | < 1 s | 108 ms, 1656 nodes, 2 groups | pass |
+| NFR-PERF-2 | < 10 s | 2.5 s, 6624 nodes, 8 groups | pass |
+| NFR-PERF-3 | < 5 s | 0.32 s, five Picard iterations | pass |
+| NFR-PERF-5 | < 500 MB | 52 MB peak RSS | pass |
+| NFR-PERF-6 | < 0.3 s | 98 ms | pass |
+| FR-OPT-3 | >= 2x from warm start | 1.09x | **fail** |
 | NFR-PERF-7 | >= 60% on 8 threads | 31.8% | **fail** |
 | NFR-PERF-4 | < 5 min | no adaptive time stepping exists | blocked |
 
-The four that pass do so with margin, the smallest being a factor of five.
-
-NFR-PERF-3 was added after that run and has only been measured elsewhere, on an
-Intel Xeon at 2.10 GHz (4 cores, governor unreported, Release, OpenMP, g++),
-where it takes **0.42 s against < 5 s** in four Picard iterations. The same box
-gives 162 ms for NFR-PERF-1, so the two sets of numbers are not interchangeable.
+Measured on 0.4.0 with the corrected map, on a desktop with other processes
+running, so the times are upper bounds.
 
 ### The two that fail
 
-**Parallel efficiency is 32%, not 60%.** The curve is 1.79x on two threads,
-2.36x on four and 2.55x on eight: almost all the gain is in the first four.
-Amdahl on the eight-thread figure implies a **31% serial fraction**, which is
-the cost FR-SOL-7 has been calling `partial` without a number — the ILU0
-triangular solves are serial. The eigenvalue is bit-identical on every thread
-count, so FR-OPT-4 holds.
+**Parallel efficiency is 32%, not 60%.** The curve is 1.59x on two threads,
+2.22x on four and 2.54x on eight. Amdahl on the eight-thread figure implies a
+**31% serial fraction**, which is the cost FR-SOL-7 is marked `partial` for:
+the ILU0 triangular solves are serial. The eigenvalue is bit-identical on
+every thread count, so FR-OPT-4 holds.
 
 NFR-PERF-7 applies above 1e5 nodes x groups and the NFR-PERF-2 problem is only
-57600, so the scaling case is deliberately larger than it: 16200 nodes at eight
-groups, 129600. At 28800 nodes it is 25%, so the figure is not a small-problem
+52992, so the scaling case is deliberately larger than it: 14904 nodes at eight
+groups, 119232. At 26496 nodes it is 23%, so the figure is not a small-problem
 artefact.
 
-**Warm start gives nothing on a perturbed solve, and the reason is a
-composability gap.** Warm start itself works, and dramatically: re-solving an
-unchanged model takes 2 outers instead of 24, a 38x saving. But any change to
-the model — a shuffled loading pattern, a perturbed cross section — needs
-`Model.refresh()`, and `refresh()` clears the flux, so there is nothing left
-to start from. A perturbed solve takes the same number of outers whether warm
-start is on or off.
+**Warm start saves two outers of 21 on a shuffled loading pattern.**
+`Model.refresh()` keeps the flux, so the solve starts an order of magnitude
+closer, but the outer error falls only by about 0.65 per iteration.
 
-Skipping the `refresh()` is not an option: it is 2x faster and **366 pcm
-wrong**, because the solver keeps the cross sections of the old loading
-pattern. It converges and the answer looks plausible, which is the worst shape
-for a mistake to have.
+Skipping the `refresh()` is not an option: the solver keeps the cross sections
+of the old loading pattern and the answer is **675 pcm wrong**. It converges
+and looks plausible.
 
 ### The eight-group library is synthetic
 
@@ -364,14 +344,14 @@ A library like that converges the Picard loop in one iteration, which times
 nothing. So the deck gives it a fuel temperature axis of its own, absorption
 rising 5% between 560 K and 1500 K, which is worth a few thousand pcm on this
 core — the order a PWR carries. Each assembly column becomes one closed channel
-at 90 kg/s, and a gigawatt over the map's 58 fuel positions is about 17 MW
-each: about 35 K of rise on an average channel. **The
+at 90 kg/s, and a gigawatt over the map's 52 fuel positions is about 19 MW
+each: about 39 K of rise on an average channel. **The
 eigenvalue the loop lands on is not an IAEA number.** What the case is for is a
 Picard loop of full solves, channel-and-conduction solves and cross section
 interpolations, so that it costs what a coupled steady state costs.
 
 Cross sections live per composition, so the feedback is resolved onto the four
-the core map carries rather than onto all 1800 nodes. That is a property of the
+the core map carries rather than onto all 1656 nodes. That is a property of the
 IAEA map, not of the coupling, and it means the deck times the iteration count
 of a nearly uniform feedback. A core with per-assembly branch data would do the
 same number of solves against more interpolation work.
