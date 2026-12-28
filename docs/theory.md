@@ -414,7 +414,8 @@ coupling is *entirely* off the group diagonal: a single Gauss-Seidel sweep over
 groups then adds the shift to one group's source and removes it again through
 the eigenvalue term, leaving the flux update algebraically identical to the
 unshifted one. The group sweep therefore repeats until the flux settles. On
-the IAEA-2D core this is the difference between 526 and 103 outer iterations.
+the IAEA-2D core, SANM at one node per assembly, this is the difference between
+468 and 88 outer iterations.
 
 **The shift must be capped.** Where $\chi$ and $\nu\Sigma_f$ *do* share a
 group, as in a one-group model, the shift subtracts directly from the diagonal

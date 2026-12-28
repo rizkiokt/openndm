@@ -125,7 +125,7 @@ a shipped film or slip correlation, and a time-dependent conduction model.
 | Exponential flux transformation (FR-KIN-2) | The single change that would most improve transient accuracy; see Phase 2 |
 | Adaptive time stepping (FR-KIN-3) | Named by NFR-PERF-4 |
 | Parallel ILU0 triangular solves | NFR-PERF-7 fails at 32% parallel efficiency against 60% |
-| Faster outer convergence | FR-OPT-3's warm start reaches 1.15× against the 2× target |
+| Faster outer convergence | FR-OPT-3's warm start reaches 1.09× against the 2× target |
 | NEACRP peaking factors | F_Q is 2.5 to 9.7% high and the reference's definition is not yet settled |
 
 The items once listed as unscheduled have all landed: ADF rotation (#66), the
@@ -141,7 +141,8 @@ An early `status.md` justified the work by claiming SANM at one node per
 assembly sits 18 pcm from the mesh-converged IAEA-2D eigenvalue. It sat 2.6
 pcm from it, so the issue was rewritten to say there was essentially nothing
 for a boundary correction to recover on a core problem, and that it was worth
-doing only for the analytic cuboid and for completeness.
+doing only for the analytic cuboid and for completeness. Both figures were
+measured on the IAEA core used through 0.4.0, which was not the benchmark's.
 
 That was wrong in the other direction. The one-node boundary problem on its
 own made *every* three-dimensional case worse, because it makes the boundary

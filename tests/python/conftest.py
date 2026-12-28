@@ -30,23 +30,29 @@ IAEA_MAP = np.array(
     [
         [3, 2, 2, 2, 3, 2, 2, 1, 4],
         [2, 2, 2, 2, 2, 2, 2, 1, 4],
-        [2, 2, 2, 2, 2, 2, 2, 1, 4],
-        [2, 2, 2, 2, 2, 2, 2, 1, 4],
-        [3, 2, 2, 2, 3, 2, 1, 1, 4],
-        [2, 2, 2, 2, 2, 1, 1, 4, 4],
+        [2, 2, 2, 2, 2, 2, 1, 1, 4],
+        [2, 2, 2, 2, 2, 2, 1, 4, 4],
+        [3, 2, 2, 2, 3, 1, 1, 4, 0],
         [2, 2, 2, 2, 1, 1, 4, 4, 0],
-        [1, 1, 1, 1, 1, 4, 4, 0, 0],
-        [4, 4, 4, 4, 4, 4, 0, 0, 0],
+        [2, 2, 1, 1, 1, 4, 4, 0, 0],
+        [1, 1, 1, 4, 4, 4, 0, 0, 0],
+        [4, 4, 4, 4, 0, 0, 0, 0, 0],
     ]
 )
 """IAEA quarter-core radial map, indexing ``IAEA_XS`` from one.
 
-Row 0 and column 0 lie on the symmetry lines and 0 marks an out-of-core
-position. Kept in step with ``benchmarks/common.IAEA_RADIAL_MAP``, which
+The symmetry lines halve the assemblies of row 0 and column 0, and 0 marks an
+out-of-core position. Kept in step with ``benchmarks/common.IAEA_RADIAL_MAP``, which
 ``test_benchmarks.test_conftest_map_matches_the_benchmark_deck`` enforces.
 """
 
-IAEA_2D_REFERENCE = 1.02959
+IAEA_WIDTHS = [10.0] + [20.0] * 8
+"""IAEA assembly widths along x and along y, cm."""
+
+IAEA_2D_BUCKLING = 0.8e-4
+"""Axial buckling of the IAEA 2D PWR benchmark, cm^-2."""
+
+IAEA_2D_REFERENCE = 1.029585
 """Published eigenvalue of the IAEA 2D PWR benchmark."""
 
 IAEA_3D_REFERENCE = 1.02903
@@ -87,14 +93,18 @@ def cuboid(n_per_side, side=100.0):
     )
 
 
-def iaea_library():
-    """Two-group IAEA benchmark library."""
+def iaea_library(buckling=0.0):
+    """Two-group IAEA benchmark library.
+
+    ``buckling`` in cm^-2 is added to the absorption as ``D * buckling``. The
+    2D benchmark eigenvalue needs :data:`IAEA_2D_BUCKLING`.
+    """
     lib = openndm.XSLibrary(2, len(IAEA_XS))
     for index, (d1, d2, a1, a2, f2, s12) in enumerate(IAEA_XS):
         lib.set_composition(
             index,
             D=[d1, d2],
-            absorption=[a1, a2],
+            absorption=[a1 + d1 * buckling, a2 + d2 * buckling],
             nu_fission=[0.0, f2],
             kappa_fission=[0.0, f2],
             chi=[1.0, 0.0] if f2 > 0 else [0.0, 0.0],
@@ -137,23 +147,29 @@ def chain_library(n_fast=7):
     return lib
 
 
-def iaea_geometry(subdivide=1, planes=1):
-    """IAEA 2D core map, optionally extruded and radially subdivided."""
+def iaea_geometry(subdivide=1, planes=1, outer="vacuum"):
+    """IAEA 2D core, optionally extruded and radially subdivided.
+
+    ``outer`` is the condition on the outer reflector boundary. The benchmark
+    specifies no incoming current.
+    """
     core = np.where(IAEA_MAP == 0, openndm.INACTIVE, IAEA_MAP - 1)
     core = np.repeat(core[np.newaxis, :, :], planes, axis=0)
     return openndm.Geometry.from_lattice(
         core,
-        pitch=(20.0, 20.0, 20.0),
+        pitch=20.0,
+        dx=IAEA_WIDTHS,
+        dy=IAEA_WIDTHS,
         subdivide=(subdivide, subdivide, 1),
         boundaries={
             "x_min": "reflective",
             "y_min": "reflective",
-            "x_max": "zero_flux",
-            "y_max": "zero_flux",
+            "x_max": outer,
+            "y_max": outer,
             "z_min": "reflective",
             "z_max": "reflective",
         },
-        outside="zero_flux",
+        outside=outer,
     )
 
 

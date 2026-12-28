@@ -15,6 +15,7 @@ import openndm
 
 from conftest import (
     ALL_KERNELS,
+    IAEA_2D_BUCKLING,
     NODAL_KERNELS,
     ONE_GROUP,
     analytic_k,
@@ -82,17 +83,17 @@ def test_v1_nodal_kernels_beat_finite_difference(kernel, tight):
     )
 
 
-IAEA_2D_CONVERGED = 1.0295271
+IAEA_2D_CONVERGED = 1.0295849
 """Mesh-converged IAEA-2D eigenvalue.
 
 SANM and NEM both sit on this to within 0.1 pcm from four nodes per assembly
 onward, and FDM approaches it from below at second order.
 """
 
-COARSE_MESH_TOLERANCE = {"sanm": 35.0, "nem": 100.0}
+COARSE_MESH_TOLERANCE = {"sanm": 60.0, "nem": 90.0}
 """How far a nodal kernel may sit from the converged eigenvalue, pcm.
 
-At one node per assembly. Measured: SANM +27.8, NEM -83.7.
+At one node per assembly. Measured: SANM +49.8, NEM -76.4.
 """
 
 
@@ -101,10 +102,9 @@ def fdm_mesh_converged() -> float:
     """FDM's own mesh-converged eigenvalue on the IAEA-2D map.
 
     Extrapolated from two refinements rather than taken from the finest one.
-    FDM at eight nodes per assembly is still 19.6 pcm from its own limit, so
+    FDM at eight nodes per assembly is still 19 pcm from its own limit, so
     using that solve directly as the reference charges its discretisation
-    error to whichever kernel is under test: SANM at one node per assembly
-    measures 22 pcm against it but 3.7 pcm against the limit.
+    error to whichever kernel is under test.
 
     Richardson extrapolation is legitimate here because FDM's second order is
     established independently -- V-2 measures the observed order of every
@@ -112,7 +112,7 @@ def fdm_mesh_converged() -> float:
     extrapolated value borrows nothing from SANM or NEM, so this stays a
     genuinely independent reference.
     """
-    library = iaea_library()
+    library = iaea_library(buckling=IAEA_2D_BUCKLING)
     settings = tight_settings()
 
     def solve(subdivide: int) -> float:
@@ -149,7 +149,8 @@ def test_v3_coarse_mesh_nodal_matches_fine_mesh_fdm(kernel, tight, fdm_mesh_conv
     kernel, which mesh refinement alone would not reveal. FDM is the reference
     because it shares no machinery with either nodal kernel.
     """
-    coarse = openndm.Model(iaea_geometry(subdivide=1), iaea_library(), tight)
+    library = iaea_library(buckling=IAEA_2D_BUCKLING)
+    coarse = openndm.Model(iaea_geometry(subdivide=1), library, tight)
     error_pcm = 1.0e5 * (coarse.solve(kernel=kernel).k_eff - fdm_mesh_converged)
     assert abs(error_pcm) < COARSE_MESH_TOLERANCE[kernel], (
         f"{kernel} on one node per assembly is {error_pcm:+.1f} pcm from the "
@@ -166,7 +167,7 @@ def test_v3_sanm_and_nem_agree_to_a_fraction_of_a_pcm(tight):
     no reason to agree this closely unless both are right, which makes this
     the sharpest single check in the suite.
     """
-    library = iaea_library()
+    library = iaea_library(buckling=IAEA_2D_BUCKLING)
     geometry = iaea_geometry(subdivide=4)
     nem = openndm.Model(geometry, library, tight).solve(kernel="nem").k_eff
     sanm = openndm.Model(geometry, library, tight).solve(kernel="sanm").k_eff
@@ -176,7 +177,7 @@ def test_v3_sanm_and_nem_agree_to_a_fraction_of_a_pcm(tight):
 
 def test_v3_kernels_converge_to_the_same_limit(tight):
     """Under refinement all three kernels must agree to a few pcm."""
-    library = iaea_library()
+    library = iaea_library(buckling=IAEA_2D_BUCKLING)
     results = {
         kernel: openndm.Model(iaea_geometry(subdivide=8), library, tight)
         .solve(kernel=kernel)

@@ -1,15 +1,14 @@
 #!/usr/bin/env python3
 """IAEA 3D PWR benchmark, quarter core, two groups.
 
-The 2D radial map extruded to 380 cm: a 20 cm bottom reflector, 340 cm of
-active core, and a 20 cm top reflector, with vacuum axial boundaries.
+ANL-7416 Supplement 2, Problem 11. The 2D radial map extruded to 380 cm: a
+20 cm bottom reflector, 340 cm of active core, and a 20 cm top reflector, with
+no incoming current on any outer face.
 
-The control rods enter from the top and stop with their tips 80 cm above the
-bottom of the active core, so they occupy the upper 260 cm of the core
-(z = 100 to 360 cm) at the nine rodded positions, and continue through the top
-reflector as the rodded reflector material. Reading the 80 cm the other way
-round, as an insertion depth measured down from the top of the core, leaves
-k_eff roughly 1700 pcm high.
+The rods the radial map carries are fully inserted, from the top of the core
+to the bottom. One more assembly, on the diagonal, holds a partial rod
+inserted 80 cm from the top, z = 280 to 360 cm. Every rod continues through
+the top reflector as the rodded reflector material.
 
 The axial mesh always places the rod tip exactly on a plane boundary. Smearing
 a rod tip across a node is worth tens of pcm and shows up as an axial mesh
@@ -30,7 +29,9 @@ from common import (
     CORE_HEIGHT,
     IAEA_BOUNDARIES,
     IAEA_ORDER,
-    ROD_TIP_HEIGHT,
+    IAEA_WIDTHS,
+    PARTIAL_ROD_POSITION,
+    PARTIAL_ROD_TIP_HEIGHT,
     benchmark_settings,
     check_radial_map,
     iaea_library,
@@ -43,63 +44,84 @@ import openndm
 PUBLISHED_K_EFF = 1.02903
 """Published reference eigenvalue for the benchmark as specified."""
 
-FUEL_2 = IAEA_ORDER.index("fuel_2")
 FUEL_2_RODDED = IAEA_ORDER.index("fuel_2_rodded")
 REFLECTOR = IAEA_ORDER.index("reflector")
 REFLECTOR_RODDED = IAEA_ORDER.index("reflector_rodded")
 
 
 def axial_mesh(dz_target: float = 20.0) -> tuple[list[float], int]:
-    """Axial widths with the rod tip on a plane boundary.
+    """Axial widths with the partial rod's tip on a plane boundary.
 
-    Returns the widths including both reflectors, and the number of unrodded
-    active planes below the rod tip.
+    Parameters
+    ----------
+    dz_target : float, optional
+        Target node height in cm. Each section takes the nearest whole number
+        of equal planes.
+
+    Returns
+    -------
+    dz : list of float
+        Plane heights in cm, bottom to top, both reflectors included.
+    n_below_tip : int
+        Active planes below the tip.
     """
-    unrodded = ROD_TIP_HEIGHT
-    rodded = CORE_HEIGHT - ROD_TIP_HEIGHT
-    n_unrodded = max(1, round(unrodded / dz_target))
-    n_rodded = max(1, round(rodded / dz_target))
+    below = PARTIAL_ROD_TIP_HEIGHT
+    above = CORE_HEIGHT - PARTIAL_ROD_TIP_HEIGHT
+    n_below = max(1, round(below / dz_target))
+    n_above = max(1, round(above / dz_target))
     dz = (
         [AXIAL_REFLECTOR]
-        + [unrodded / n_unrodded] * n_unrodded
-        + [rodded / n_rodded] * n_rodded
+        + [below / n_below] * n_below
+        + [above / n_above] * n_above
         + [AXIAL_REFLECTOR]
     )
-    return dz, n_unrodded
+    return dz, n_below
 
 
 def build(dz_target: float = 20.0, subdivide: int = 1):
-    """Extrude the radial map into the three axial zones."""
-    check_radial_map()
-    radial = radial_map_to_compositions()
-    dz, n_unrodded = axial_mesh(dz_target)
-    planes = len(dz)
-    rodded_position = radial == FUEL_2_RODDED
-    outside = radial == openndm.INACTIVE
+    """Stack the reflectors and the two core layers.
 
+    Parameters
+    ----------
+    dz_target : float, optional
+        Target axial node height in cm.
+    subdivide : int, optional
+        Radial nodes per assembly along each axis.
+
+    Returns
+    -------
+    geometry : openndm.Geometry
+    library : openndm.XSLibrary
+    """
+    check_radial_map()
+    below_tip = radial_map_to_compositions()
+    above_tip = below_tip.copy()
+    above_tip[PARTIAL_ROD_POSITION] = FUEL_2_RODDED
+
+    outside = below_tip == openndm.INACTIVE
     bottom_reflector = np.where(outside, openndm.INACTIVE, REFLECTOR)
     top_reflector = np.where(
-        outside,
-        openndm.INACTIVE,
-        np.where(rodded_position, REFLECTOR_RODDED, REFLECTOR),
+        above_tip == FUEL_2_RODDED, REFLECTOR_RODDED, bottom_reflector
     )
 
-    core = np.empty((planes, 9, 9), dtype=int)
-    core[0] = bottom_reflector
-    core[-1] = top_reflector
-    for k in range(1, planes - 1):
-        plane_is_below_the_rod_tip = k <= n_unrodded
-        core[k] = np.where(
-            rodded_position & plane_is_below_the_rod_tip, FUEL_2, radial
-        )
+    dz, n_below = axial_mesh(dz_target)
+    n_above = len(dz) - 2 - n_below
+    core = np.stack(
+        [bottom_reflector]
+        + [below_tip] * n_below
+        + [above_tip] * n_above
+        + [top_reflector]
+    )
 
     geometry = openndm.Geometry.from_lattice(
         core,
-        pitch=(20.0, 20.0, 20.0),
+        pitch=20.0,
+        dx=IAEA_WIDTHS,
+        dy=IAEA_WIDTHS,
         dz=dz,
         subdivide=(subdivide, subdivide, 1),
         boundaries={**IAEA_BOUNDARIES, "z_min": "vacuum", "z_max": "vacuum"},
-        outside="zero_flux",
+        outside="vacuum",
     )
     return geometry, iaea_library()
 
@@ -118,7 +140,7 @@ def main() -> int:
     nz = geometry.shape[0]
     print(
         f"IAEA-3D: {geometry.n_nodes} nodes, {nz} axial planes, "
-        f"rod tips {ROD_TIP_HEIGHT:.0f} cm above the core bottom"
+        f"partial rod tip {PARTIAL_ROD_TIP_HEIGHT:.0f} cm above the core bottom"
     )
 
     result = None

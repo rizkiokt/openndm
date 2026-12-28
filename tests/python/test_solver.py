@@ -120,7 +120,7 @@ def _swapped_model(settings, swap, *, solve_first=True):
 
 def test_refresh_keeps_the_flux_for_a_warm_start(tight):
     """FR-OPT-3: ``refresh`` used to clear the flux, so a warm start after any
-    change to the model took as many outers as a cold one: 104 here.
+    change to the model took as many outers as a cold one: 88 here.
     """
     cold = _swapped_model(tight, IDENTICAL_ASSEMBLIES).solve(warm_start=False)
     warm = _swapped_model(tight, IDENTICAL_ASSEMBLIES).solve(warm_start=True)
@@ -150,7 +150,7 @@ def test_adjoint_after_refresh_reconverges_the_forward_coupling(tight):
     """The adjoint reuses the forward Dhat, which belongs to the old model.
 
     Keeping it through a swap of the rodded centre with outer fuel left the
-    adjoint eigenvalue 569 pcm away from the forward one.
+    adjoint eigenvalue hundreds of pcm away from the forward one.
     """
     model = openndm.Model(iaea_geometry(), iaea_library(), tight)
     model.solve()
@@ -617,7 +617,7 @@ def test_a_long_down_scatter_chain_converges(kernel):
     unnoticed until an eight-group deck was built for the performance cases.
     """
     model = openndm.Model(
-        iaea_geometry(planes=4),
+        iaea_geometry(planes=4, outer="zero_flux"),
         chain_library(),
         openndm.Settings(verbosity=0, max_outer=400),
     )
@@ -636,9 +636,13 @@ def test_a_refined_multi_group_core_converges(kernel):
     large wrong number where the old good one was. A boundary update outside
     the band is discarded instead, which falls back to the finite difference
     coupling that face started with.
+
+    Both this and the case above need the zero flux boundary. With no incoming
+    current, as the benchmark specifies, the undamped update converges and
+    neither would catch anything.
     """
     model = openndm.Model(
-        iaea_geometry(subdivide=2, planes=4),
+        iaea_geometry(subdivide=2, planes=4, outer="zero_flux"),
         chain_library(),
         openndm.Settings(verbosity=0, max_outer=400),
     )
@@ -661,7 +665,7 @@ def test_boundary_relaxation_does_not_move_the_answer():
     eigenvalues = []
     for relaxation in (0.3, 0.5, 0.8):
         model = openndm.Model(
-            iaea_geometry(planes=4),
+            iaea_geometry(planes=4, outer="zero_flux"),
             chain_library(),
             openndm.Settings(
                 verbosity=0,

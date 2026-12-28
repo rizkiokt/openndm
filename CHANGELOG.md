@@ -13,6 +13,33 @@ All notable changes to OpenNDM are recorded here. The format follows
   `CoupledTransientStep` gains `peak_temperatures` and `mean_temperatures`,
   one entry per field the thermal solver names. Dynamic reactivity and
   writing the series to `statepoint.h5` are still missing.
+- Tests for the IAEA fuel assembly count, for the 2D assembly powers against
+  ANL-7416, and for refined-mesh eigenvalues to 2 pcm in 2D and 15 pcm in 3D.
+
+### Fixed
+
+- **The IAEA-2D and IAEA-3D decks now solve the benchmark.** IAEA results from
+  0.4.0 and earlier are superseded. The earlier entries below that "corrected"
+  the core map and the rod orientation were wrong: they left a core of 201
+  fuel assemblies instead of 177, and inserted the rods of the map over the
+  upper 260 cm instead of the full height. The decks also had full-width
+  assemblies on the symmetry lines, zero flux outer faces instead of no
+  incoming current, no axial buckling in 2D and no partial rod in 3D. The
+  errors cancelled to within 100 pcm. Inputs now follow KOMODO's `IAEA2D` and
+  `IAEA3Ds`, checked against ANL-7416 Supplement 2. The solver is unchanged.
+
+  | | 0.4.0 | now |
+  |---|---|---|
+  | IAEA-2D, NEM, 2×2 | -4.9 pcm | +0.2 pcm |
+  | IAEA-2D, SANM, 2×2 | +0.4 pcm | +6.0 pcm |
+  | IAEA-2D, converged | -6.3 pcm | -0.0 pcm |
+  | IAEA-3D, NEM, 2×2, 10 cm layers | +36.9 pcm | +2.6 pcm |
+  | IAEA-3D, SANM, 2×2, 10 cm layers | +44.2 pcm | +10.5 pcm |
+
+  The 0.4.0 2D figures are against 1.02959, the new ones against 1.029585.
+- `benchmarks/performance` takes the corrected map and is described as
+  IAEA-derived. One of its shuffle swaps moved, because the old one would now
+  put a reflector in the core.
 
 ## [0.4.0] - 2026-12-03
 
