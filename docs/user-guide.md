@@ -895,6 +895,20 @@ continuing from a static solution.
 of a transient is that it moves. `transient.flux` and `transient.precursors`
 give the current state.
 
+`transient.history` is every step so far, oldest first, so a series does not
+have to be accumulated by the caller:
+
+```python
+times = [step.time for step in transient.history]
+powers = [step.total_power for step in transient.history]
+```
+
+A coupled driver keeps its own: `coupled.history` holds the
+`CoupledTransientStep` records, in W and K, and `coupled.transient.history`
+the neutronic ones underneath them. Each coupled record also carries
+`peak_temperatures` and `mean_temperatures`, one entry per field the thermal
+solver names, at the end of the step.
+
 ### Temperature feedback
 
 `DopplerFeedback` applies a square-root law to a set of compositions:
