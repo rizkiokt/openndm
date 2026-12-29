@@ -20,9 +20,8 @@ this project already made once, recorded in ``benchmarks/README.md``.
 
 The deck's 0.25 s step is converged: four times finer moves the power at 20 s
 by 0.003%. That holds only when each step is iterated to its tolerance, which
-takes up to 2600 iterations here against a library default of 50, so ``run``
-raises the cap and refuses a step that still reaches it. See
-``benchmarks/README.md`` for the numbers.
+takes up to 2600 iterations here. See ``benchmarks/README.md`` for the
+numbers.
 
 Run with ``python run.py``; ``--dt`` and ``--subdivide`` refine, and
 ``--rod-timing end`` places the banks at the end of each interval rather than
@@ -261,12 +260,6 @@ def run(
         elapsed += span
         if iterations is not None:
             iterations.append(step.iterations)
-        if not step.converged:
-            raise openndm.exceptions.ConvergenceError(
-                f"the step ending at {elapsed} s did not converge",
-                step.iterations,
-                float("nan"),
-            )
         if record_every is None or elapsed >= next_sample - 1.0e-9:
             history.append((elapsed, step.total_power / reference_power))
             if record_every:

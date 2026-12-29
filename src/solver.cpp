@@ -595,6 +595,8 @@ TransientRecord Solver::step(double dt, const Settings& settings)
   cmfd_.refresh_cross_sections();
   cmfd_.refresh_coupling();
 
+  const std::vector<double> starting_flux = flux_;
+  const std::vector<double> starting_dhat = cmfd_.dhat();
   const auto kernel = Kernel::create(settings.kernel);
   const bool update_nodal =
       settings.transient_nodal_update && !kernel->is_finite_difference();
@@ -650,6 +652,7 @@ TransientRecord Solver::step(double dt, const Settings& settings)
   std::vector<double> source(static_cast<std::size_t>(n));
   TransientRecord record;
   record.dt = dt;
+  double relative_change = 1.0;
 
   for (int iter = 1; iter <= settings.max_step_iterations; ++iter) {
     const bool updates_now =
@@ -670,12 +673,22 @@ TransientRecord Solver::step(double dt, const Settings& settings)
     }
     previous = flux_;
     record.iterations = iter;
+    if (scale > 0.0) relative_change = change / scale;
     const bool settled =
-        scale > 0.0 && change / scale < settings.step_tolerance;
+        scale > 0.0 && relative_change < settings.step_tolerance;
     if (settled && (updates_now || !update_nodal)) {
       record.converged = true;
       break;
     }
+  }
+  if (!record.converged) {
+    flux_ = starting_flux;
+    cmfd_.dhat() = starting_dhat;
+    throw ConvergenceError(
+        "the time step ending at " + std::to_string(time_ + dt) +
+            " s did not converge after " + std::to_string(record.iterations) +
+            " iterations; shorten it or raise max_step_iterations",
+        record.iterations, relative_change);
   }
 
   std::vector<double> fission_new(static_cast<std::size_t>(n));

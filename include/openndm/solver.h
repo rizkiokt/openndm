@@ -44,7 +44,7 @@ struct TransientRecord {
   //! Iterations over the implicit fission source within this step.
   int iterations = 0;
   int inner_iterations = 0;  //!< BiCGSTAB iterations summed over the step
-  bool converged = false;    //!< false when the step budget ran out
+  bool converged = false;    //!< true on every record step() returns
 };
 
 //! Drives the nonlinear nodal iteration to a converged eigenvalue.
@@ -106,6 +106,12 @@ public:
   //! but the cross sections this step runs with -- not the ones the previous
   //! step ended with. See docs/theory.md section 10 for why the other
   //! reading costs an order.
+  //!
+  //! \throws InputError without a transient in progress, or on a step length
+  //!         or \c theta out of range.
+  //! \throws ConvergenceError if the step does not meet \c step_tolerance
+  //!         within \c max_step_iterations. The flux, precursors, Dhat and
+  //!         time stay at the start of the step, so it can be retried.
   TransientRecord step(double dt, const Settings& settings);
 
   //! Precursor concentrations, node*n_precursors + d.

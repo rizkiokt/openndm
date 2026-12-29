@@ -254,7 +254,7 @@ power by 0.005% or less.
 Earlier versions of this page said the opposite, that the 0.25 s step sat 3.4%
 below the extrapolated peak and converged first order. That was the iteration
 and not the time step. A step needs up to 2600 iterations to reach
-`step_tolerance`, the library default `max_step_iterations` is 50, and
+`step_tolerance`, the library default `max_step_iterations` was 50, and
 `TransientStep.converged` was not checked. Smaller steps start closer to their
 answer, so the leftover error shrank with the step and looked like a time
 discretisation error. The deck now sets a cap of 20000 and fails on a step

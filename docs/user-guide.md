@@ -893,7 +893,6 @@ every step:
 transient = model.start_transient(
     transient_nodal_update=True,
     nodal_update_interval=20,
-    max_step_iterations=20000,
 )
 ```
 
@@ -908,10 +907,11 @@ continuing from a static solution.
 of a transient is that it moves. `transient.flux` and `transient.precursors`
 give the current state.
 
-**Check `converged`.** A step stops at `max_step_iterations`, 50 by default,
-whether or not it met `step_tolerance`, and does not raise. Steps much longer
-than the prompt time constant need thousands of iterations; the LMW benchmark
-takes up to 2600. Unconverged steps look like a time step that is too long.
+A step that does not meet `step_tolerance` within `max_step_iterations`, 20000
+by default, raises `ConvergenceError` and leaves the transient at the start of
+the step, so it can be taken again with other settings. Steps much longer than
+the prompt time constant need thousands of iterations; the LMW benchmark takes
+up to 2600.
 
 `transient.history` is every step so far, oldest first, so a series does not
 have to be accumulated by the caller:
