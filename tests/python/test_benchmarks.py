@@ -443,18 +443,18 @@ def test_lmw_power_rises_then_falls():
 
     Bank 2 withdraws from the start and bank 1 only begins inserting at
     7.5 s, so the power rises first; bank 1 overtakes it and the power ends
-    below where it started. The peak height is step-size dependent and is not
-    asserted -- see ``benchmarks/README.md`` for how far from converged it is.
+    below where it started. The peak is 1.7247 for any step up to 1 s, as long
+    as every step is iterated to its tolerance.
     """
     lmw = _lmw()
     geometry, library, rods = lmw.build()
     model = openndm.Model(geometry, library, openndm.Settings(verbosity=0))
-    _, history = lmw.run(model, rods, dt=0.5, total=40.0)
+    _, history = lmw.run(model, rods, dt=1.0, total=40.0)
     time, power = history[:, 0], history[:, 1]
 
     peak = int(np.argmax(power))
     assert 10.0 < time[peak] < 30.0, time[peak]
-    assert power[peak] > 1.2, power[peak]
+    assert power[peak] == pytest.approx(1.7247, rel=2.0e-3), power[peak]
     assert power[-1] < 1.0, power[-1]
     rising = power[: peak + 1]
     assert np.all(np.diff(rising) > 0.0), "power should rise monotonically first"
