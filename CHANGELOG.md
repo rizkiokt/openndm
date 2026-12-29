@@ -13,6 +13,12 @@ All notable changes to OpenNDM are recorded here. The format follows
   `CoupledTransientStep` gains `peak_temperatures` and `mean_temperatures`,
   one entry per field the thermal solver names. Dynamic reactivity and
   writing the series to `statepoint.h5` are still missing.
+- **Nodal coupling updated inside a time step** (FR-KIN-2).
+  `Settings.transient_nodal_update` re-solves the two-node problems with the
+  time and delayed terms in them, instead of holding the static corrections.
+  Off by default, so existing results do not move.
+- `Model.coupling_coefficients` returns the finite difference and corrected
+  coupling of every surface, also after a solve that failed.
 - Tests for the IAEA fuel assembly count, for the 2D assembly powers against
   ANL-7416, and for refined-mesh eigenvalues to 2 pcm in 2D and 15 pcm in 3D.
 

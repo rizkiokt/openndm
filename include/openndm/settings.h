@@ -85,6 +85,9 @@ struct Settings {
   //! Crank-Nicolson. KOMODO allows 0.01 to 1 and defaults to 1; matching
   //! that makes its decks portable.
   double theta = 1.0;
+  //! Re-solve the two-node problems inside every time step, with the time and
+  //! delayed terms in them. Off, Dhat stays at what the static solve left.
+  bool transient_nodal_update = false;
   //! Iterations within one time step, over the implicit fission source.
   int max_step_iterations = 50;
   //! Relative flux change between step iterations below which a step stops.

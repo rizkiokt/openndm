@@ -718,16 +718,36 @@ $$ \chi^p_g = \frac{\chi_g - \sum_d \beta_d \chi^d_g}{1 - \beta} $$
 so that $\chi^p(1-\beta) + \sum_d \beta_d \chi^d = \chi$ exactly and the
 null transient closes.
 
-### 10.3 What is not done
+### 10.3 The coupling correction inside a step
 
-The nonlinear nodal coupling coefficients are **not** re-converged inside a
-step: $\widehat{D}$ is held at the value the static solve left. For FDM there
-is nothing to freeze; for the nodal kernels it is an approximation that grows
-with how far the flux shape moves from the static one. Making it consistent
-means carrying the time and delayed terms into the two-node problem of §3. Adaptive time stepping (FR-KIN-3) and the exponential
+By default $\widehat{D}$ is held at the value the static solve left. FDM has
+nothing to hold; for the nodal kernels the error grows with how far the flux
+shape moves from the static one.
+
+`Settings.transient_nodal_update` solves the two-node problems of §3 inside
+the step instead. They are the static ones at the initial eigenvalue $k_0$
+with an external source, the density of everything the transient adds:
+
+$$ q_{i,g} = \frac{1}{V_i}\left[ S_{i,g} - T_{i,g}\,\phi_{i,g}
+   + \left(\chi^\text{eff}_g - \chi_g\right)\frac{F_i}{k_0} \right] $$
+
+$S$ is the part of the step's source known from the previous step, $T$ the
+time removal, $\chi^\text{eff}$ the spectrum of §10.1 and $F$ the fission
+production. The node balance is then the one the coarse mesh solves, and $q$
+vanishes at steady state, so a null transient stays null. For $\theta < 1$
+the correction is also brought onto the new cross sections before the
+explicit half is evaluated.
+
+$\widehat{D}$ is updated every `nodal_update_interval` iterations, and a step
+is accepted only on an iteration that updated it. The interval does not move
+the answer; 20 is several times faster than 1.
+
+### 10.4 What is not done
+
+Adaptive time stepping (FR-KIN-3) and the exponential
 transformation (FR-KIN-2) are not implemented.
 
-## 10.4 Square-root temperature feedback
+## 10a. Square-root temperature feedback
 
 Doppler broadening of a capture resonance widens it as the square root of the
 fuel temperature, so the resonance-integral change follows
@@ -789,7 +809,7 @@ under refinement.
 The cost is quantified in `benchmarks/README.md`: on LMW the mesh is
 converged to 0.06% at the peak while the deck's own time step is about 3%
 away from the extrapolated answer. This is the argument for the exponential
-transformation of §10.3 — factoring the fast exponential out of the flux is
+transformation of §10.4 — factoring the fast exponential out of the flux is
 what lets a large step stay accurate, and it is the piece that would move
 this table.
 

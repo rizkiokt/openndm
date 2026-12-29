@@ -210,6 +210,24 @@ private:
       const std::vector<double>& delayed_source,
       std::vector<double>& out) const;
 
+  //! Update Dhat for a flux inside a transient.
+  //!
+  //! The two-node problem is the static one at the initial eigenvalue plus
+  //! the net density of everything a transient adds to it, so it keeps the
+  //! node balance the coarse mesh solves and vanishes at steady state.
+  //!
+  //! \param emission spectrum of the implicit fission source, node*G + g.
+  //! \param known volume-integrated source that does not depend on the flux
+  //!        being solved for, node*G + g.
+  void transient_nodal_update(const Kernel& kernel,
+      const std::vector<double>& emission, const std::vector<double>& known,
+      const Settings& settings);
+  //! Bring Dhat and the time derivative at the start of a step onto the cross
+  //! sections the step runs with.
+  void refresh_explicit_half(const Kernel& kernel, const Settings& settings);
+  //! Delayed source and time derivative of the retained flux and precursors.
+  void evaluate_derivative(std::vector<double>& delayed_source);
+
   const Geometry& geom_;
   const XSLibrary& xs_;
   CmfdSystem cmfd_;

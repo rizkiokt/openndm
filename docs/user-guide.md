@@ -388,6 +388,7 @@ The defaults leave about 0.1 pcm of iteration error. Loosening
 | `nodal_update_interval` | `1` | outers between nonlinear updates |
 | `two_node_sweeps` | `2` | group sweeps inside one two-node problem |
 | `dhat_limit` | `10.0` | bound on the corrected coupling coefficient, relative to the finite difference one. Interior faces clamp to it; a boundary-face update outside it is discarded |
+| `transient_nodal_update` | `False` | re-solve the two-node problems inside every time step; use it with `nodal_update_interval=20` |
 | `boundary_relaxation` | `0.5` | under-relaxation of the boundary-face correction; 1 disables it |
 | `warm_start` | `False` | reuse the previous flux and coupling |
 | `threads` | `0` | OpenMP threads; 0 leaves the environment default |
@@ -883,6 +884,18 @@ sections, the node compositions and the coupling coefficients by itself, so
 Re-finalize the library after writing a composition, as for any other
 mutation — see [Solving](#solving). That is still required; it is `refresh`
 that is not.
+
+A nodal kernel keeps the coupling corrections of the static solve through the
+transient. When the flux shape moves, as in a rod ejection, re-solve them in
+every step:
+
+```python
+transient = model.start_transient(
+    transient_nodal_update=True,
+    nodal_update_interval=20,
+    max_step_iterations=20000,
+)
+```
 
 A static `model.solve()` ends the transient, because it overwrites the flux
 and the eigenvalue. Stepping the old `Transient` afterwards raises rather than
