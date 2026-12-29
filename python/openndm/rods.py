@@ -33,7 +33,7 @@ from .geometry import Geometry
 from .model import Model, Result
 from .xslib import XSLibrary
 
-__all__ = ["ControlRodBank", "ControlRods", "RodWorth"]
+__all__ = ["ControlRodBank", "ControlRods", "RodSchedule", "RodWorth"]
 
 
 @dataclass(frozen=True)
@@ -358,22 +358,40 @@ class ControlRods:
         requested.update(kwargs)
 
         for name, steps in requested.items():
-            bank = self._bank(name)
-            if steps is not None:
-                steps = float(steps)
-                if steps < 0.0:
-                    raise InputError(
-                        f"bank {name!r}: position must not be negative, got {steps}"
-                    )
-                if bank.max_steps is not None and steps > bank.max_steps:
-                    raise InputError(
-                        f"bank {name!r}: position {steps} exceeds max_steps "
-                        f"{bank.max_steps}"
-                    )
-            self._positions[name] = steps
+            self.check_position(name, steps)
+            self._positions[name] = None if steps is None else float(steps)
 
         self._apply()
         return self
+
+    def check_position(self, name: str, steps: float | None) -> None:
+        """Check that a bank can stand at a position, without moving it.
+
+        Parameters
+        ----------
+        name : str
+            Bank name.
+        steps : float or None
+            Position in steps, or ``None`` for fully withdrawn.
+
+        Raises
+        ------
+        InputError
+            If the name is not a bank of this object, or the position is
+            negative or above the bank's ``max_steps``.
+        """
+        bank = self._bank(name)
+        if steps is None:
+            return
+        if steps < 0.0:
+            raise InputError(
+                f"bank {name!r}: position must not be negative, got {float(steps)}"
+            )
+        if bank.max_steps is not None and steps > bank.max_steps:
+            raise InputError(
+                f"bank {name!r}: position {float(steps)} exceeds max_steps "
+                f"{bank.max_steps}"
+            )
 
     def withdraw(self, *names: str) -> ControlRods:
         """Fully withdraw the named banks, or all of them if none are named.
@@ -858,3 +876,178 @@ def _homogenise(
     if np.any(inv_velocity != 0.0):
         fields["inv_velocity"] = inv_velocity
     return fields
+
+
+class RodSchedule:
+    """Bank positions against time, piecewise linear (FR-KIN-4).
+
+    Pass it to :meth:`~openndm.Model.start_transient` or
+    :meth:`~openndm.Model.start_coupled_transient` as ``rod_schedule``, and
+    every step places the banks and re-weights a partially rodded node
+    against the current flux. A bank holds its first position before its first
+    time and its last position after its last.
+
+    Parameters
+    ----------
+    rods : ControlRods
+        Banks to move, on the geometry and library of the model.
+    motion : mapping of str to sequence of (float, float)
+        ``(time, position)`` pairs per bank name, in s and steps, times
+        increasing. A bank left out does not move.
+    timing : {'midpoint', 'end'}, optional
+        Where in a step the banks are read. A step holds one operator, so the
+        midpoint is second order with ``theta=0.5``; see
+        ``docs/theory.md`` §11.1.
+
+    Raises
+    ------
+    InputError
+        If ``motion`` is empty, names no bank of ``rods``, has times that do
+        not increase or a position the bank refuses, or ``timing`` is unknown.
+
+    Examples
+    --------
+    >>> schedule = RodSchedule(
+    ...     rods, {"ejected": [(0.0, 0.0), (0.1, 228.0)]}
+    ... )  # doctest: +SKIP
+    >>> transient = model.start_transient(rod_schedule=schedule)  # doctest: +SKIP
+    >>> for dt in schedule.step_lengths(end=1.0, dt=0.005):  # doctest: +SKIP
+    ...     transient.step(dt)
+    """
+
+    def __init__(
+        self,
+        rods: ControlRods,
+        motion: Mapping[str, Sequence[tuple[float, float]]],
+        *,
+        timing: str = "midpoint",
+    ) -> None:
+        if timing not in _STEP_FRACTION:
+            raise InputError(
+                f"timing must be one of {sorted(_STEP_FRACTION)}, got {timing!r}"
+            )
+        if not motion:
+            raise InputError("a rod schedule needs at least one bank to move")
+        self.rods = rods
+        self.timing = timing
+        self._motion = {
+            name: _checked_motion(rods, name, points) for name, points in motion.items()
+        }
+
+    @property
+    def banks(self) -> tuple[str, ...]:
+        """Names of the banks that move."""
+        return tuple(self._motion)
+
+    @property
+    def breakpoints(self) -> np.ndarray:
+        """Times at which any bank changes speed, s, increasing. A new array."""
+        return np.unique(np.concatenate([times for times, _ in self._motion.values()]))
+
+    def positions(self, time: float) -> dict[str, float]:
+        """Position of every scheduled bank at one time.
+
+        Parameters
+        ----------
+        time : float
+            Time since the transient started, s.
+
+        Returns
+        -------
+        dict of str to float
+            Position in steps per bank name.
+        """
+        return {
+            name: float(np.interp(time, times, steps))
+            for name, (times, steps) in self._motion.items()
+        }
+
+    def step_lengths(self, end: float, dt: float, start: float = 0.0) -> np.ndarray:
+        """Split an interval into steps that land on every breakpoint.
+
+        Parameters
+        ----------
+        end : float
+            End of the interval, s.
+        dt : float
+            Longest step allowed, s.
+        start : float, optional
+            Start of the interval, s.
+
+        Returns
+        -------
+        ndarray, shape (n_steps,)
+            Step lengths, s, equal between two breakpoints. A new array.
+
+        Raises
+        ------
+        InputError
+            If the interval is empty or ``dt`` is not positive.
+        """
+        if not end > start:
+            raise InputError(f"the interval from {start} s to {end} s is empty")
+        if not dt > 0.0:
+            raise InputError(f"the time step must be positive, got {dt}")
+        breakpoints = self.breakpoints
+        inside = breakpoints[(breakpoints > start) & (breakpoints < end)]
+        edges = np.concatenate([[start], inside, [end]])
+        spans = np.diff(edges)
+        counts = np.ceil(spans / dt * (1.0 - _STEP_ROUNDING)).astype(int)
+        return np.repeat(spans / counts, counts)
+
+    def place(self, time: float, dt: float, flux: ArrayLike) -> None:
+        """Place the banks for the step from ``time`` to ``time + dt``.
+
+        Parameters
+        ----------
+        time : float
+            Start of the step, s.
+        dt : float
+            Step length, s.
+        flux : array_like, shape (n_nodes, n_groups)
+            Flux a partially rodded node is weighted with.
+        """
+        self.rods.insert(self.positions(time + _STEP_FRACTION[self.timing] * dt))
+        self.rods.reweight(flux)
+
+    def require_start(self) -> None:
+        """Check that the banks stand where the schedule starts.
+
+        Raises
+        ------
+        InputError
+            If a scheduled bank is anywhere else, since the static solution
+            would then belong to another core.
+        """
+        held = self.rods.positions
+        for name, expected in self.positions(0.0).items():
+            if held[name] is None or not np.isclose(held[name], expected):
+                raise InputError(
+                    f"bank {name!r} is at {held[name]} and its schedule starts at "
+                    f"{expected}; insert it there and solve before the transient"
+                )
+
+    def __repr__(self) -> str:
+        return f"<RodSchedule {', '.join(self.banks)} {self.timing}>"
+
+
+_STEP_FRACTION = {"midpoint": 0.5, "end": 1.0}
+"""Point of a step each ``RodSchedule`` timing reads the banks at."""
+
+_STEP_ROUNDING = 1.0e-9
+"""Relative excess over a whole number of steps taken as round-off."""
+
+
+def _checked_motion(
+    rods: ControlRods, name: str, points: Sequence[tuple[float, float]]
+) -> tuple[np.ndarray, np.ndarray]:
+    """Validate one bank's motion and return its times and positions."""
+    table = np.asarray(points, dtype=float)
+    if table.ndim != 2 or table.shape[1] != 2 or not np.all(np.isfinite(table)):
+        raise InputError(f"bank {name!r}: motion must be (time, position) pairs")
+    times, steps = table.T
+    if np.any(np.diff(times) <= 0.0):
+        raise InputError(f"bank {name!r}: times must increase, got {times.tolist()}")
+    for position in steps:
+        rods.check_position(name, position)
+    return times.copy(), steps.copy()

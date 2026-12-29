@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
+from typing import TYPE_CHECKING
 
 import numpy as np
 from numpy.typing import ArrayLike
@@ -20,6 +21,9 @@ from .thermal import (
     TransientThermalSolver,
 )
 from .xslib import XSLibrary
+
+if TYPE_CHECKING:
+    from .rods import RodSchedule
 
 __all__ = [
     "BoronSearchResult",
@@ -338,9 +342,15 @@ class Transient:
     the library after writing a composition, as for any other mutation.
     """
 
-    def __init__(self, model: Model, settings: Settings) -> None:
+    def __init__(
+        self,
+        model: Model,
+        settings: Settings,
+        rod_schedule: RodSchedule | None = None,
+    ) -> None:
         self._model = model
         self._settings_ = settings
+        self._rod_schedule = rod_schedule
         self._history: list[TransientStep] = []
 
     @property
@@ -424,6 +434,8 @@ class Transient:
             if settings is None and not overrides
             else self._model._settings(settings, overrides)
         )
+        if self._rod_schedule is not None:
+            self._rod_schedule.place(self.time, float(dt), self.flux)
         record = self._model._solver.step(float(dt), resolved._s)
         completed = TransientStep(
             time=record.time,
@@ -1118,7 +1130,11 @@ class Model:
         return residual / scale
 
     def start_transient(
-        self, settings: Settings | None = None, **overrides: object
+        self,
+        settings: Settings | None = None,
+        *,
+        rod_schedule: RodSchedule | None = None,
+        **overrides: object,
     ) -> Transient:
         """Begin a time-dependent solve from the converged static solution.
 
@@ -1133,6 +1149,8 @@ class Model:
         ----------
         settings : Settings, optional
             Overrides the model's settings for the transient.
+        rod_schedule : RodSchedule, optional
+            Moves its banks before every step.
         **overrides
             Individual settings overridden the same way, e.g.
             ``start_transient(theta=1.0)``.
@@ -1146,12 +1164,15 @@ class Model:
         Raises
         ------
         InputError
-            If the library has been modified since it was finalized.
+            If the library has been modified since it was finalized, or a
+            scheduled bank is not where its schedule starts.
         """
         self._require_finalized()
+        if rod_schedule is not None:
+            rod_schedule.require_start()
         resolved = self._settings(settings, overrides)
         self._solver.start_transient(resolved._s)
-        return Transient(self, resolved)
+        return Transient(self, resolved, rod_schedule)
 
     def start_coupled_transient(
         self,
@@ -1161,6 +1182,7 @@ class Model:
         total_power: float,
         percent: float = 100.0,
         settings: Settings | None = None,
+        rod_schedule: RodSchedule | None = None,
         **overrides: object,
     ) -> CoupledTransient:
         """Begin a transient with thermal-hydraulic feedback (FR-MODE-7).
@@ -1186,6 +1208,8 @@ class Model:
             Percent of full power at the start.
         settings : Settings, optional
             Overrides the model's settings for the transient.
+        rod_schedule : RodSchedule, optional
+            Moves its banks before every step.
         **overrides
             Individual settings overridden the same way.
 
@@ -1210,7 +1234,9 @@ class Model:
                 f"a coupled transient starts from a positive power, got "
                 f"{total_power} W at {percent}%"
             )
-        transient = self.start_transient(settings, **overrides)
+        transient = self.start_transient(
+            settings, rod_schedule=rod_schedule, **overrides
+        )
         initial = float(transient.fission_power.sum())
         if not initial > 0.0:
             raise InputError("the initial state produces no fission power")

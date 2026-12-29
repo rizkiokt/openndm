@@ -17,6 +17,12 @@ All notable changes to OpenNDM are recorded here. The format follows
   `Settings.transient_nodal_update` re-solves the two-node problems with the
   time and delayed terms in them, instead of holding the static corrections.
   Off by default, so existing results do not move.
+- **`RodSchedule`, bank positions against time** (FR-KIN-4, #145). Piecewise
+  linear, applied before every step by `start_transient(rod_schedule=...)` and
+  `start_coupled_transient`, with the cusping mixture re-weighted.
+  `step_lengths` splits an interval so that steps end at the corners of the
+  motion. The LMW deck uses it; its power history agrees to 4e-14.
+- `ControlRods.check_position` checks a position without moving the bank.
 - `Model.coupling_coefficients` returns the finite difference and corrected
   coupling of every surface, also after a solve that failed.
 - **Sensitivity studies** (`benchmarks/studies.md`): NEACRP full-power states

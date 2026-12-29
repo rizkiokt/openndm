@@ -173,20 +173,14 @@ def build(subdivide: int = 1):
     return geometry, library, rods
 
 
-def position(name: str, time: float) -> float:
-    """Position of one bank in steps at ``time``, following the deck's ramp."""
-    start = INITIAL_POSITION[name]
-    motion = MOTION[name]
-    if time <= motion["start"]:
-        return start
-    travelled = motion["speed"] * (time - motion["start"])
-    if motion["final"] >= start:
-        return min(motion["final"], start + travelled)
-    return max(motion["final"], start - travelled)
-
-
-def positions_at(time: float) -> dict[str, float]:
-    return {name: position(name, time) for name in BANK_NAMES}
+def motion() -> dict[str, list[tuple[float, float]]]:
+    """Corners of the deck's ramps, ``(time, position)`` in s and steps."""
+    corners = {}
+    for name, move in MOTION.items():
+        first, last = INITIAL_POSITION[name], move["final"]
+        arrival = move["start"] + abs(last - first) / move["speed"]
+        corners[name] = [(move["start"], first), (arrival, last)]
+    return corners
 
 
 MAX_STEP_ITERATIONS = 20000
@@ -237,10 +231,12 @@ def run(
     ConvergenceError
         If a time step reaches :data:`MAX_STEP_ITERATIONS`.
     """
-    rods.insert(positions_at(0.0))
+    schedule = openndm.RodSchedule(rods, motion(), timing=rod_timing)
+    rods.insert(schedule.positions(0.0))
     model.refresh()
     steady = rods.converge_cusping(model)
     transient = model.start_transient(
+        rod_schedule=schedule,
         theta=THETA,
         max_step_iterations=MAX_STEP_ITERATIONS,
         transient_nodal_update=update_coupling,
@@ -253,9 +249,6 @@ def run(
     elapsed = 0.0
     while elapsed < total - 1.0e-9:
         span = min(dt, total - elapsed)
-        when = elapsed + (0.5 * span if rod_timing == "midpoint" else span)
-        rods.insert(positions_at(when))
-        rods.reweight(transient.flux)
         step = transient.step(span)
         elapsed += span
         if iterations is not None:
@@ -293,8 +286,9 @@ def main() -> int:
     )
     print(f"steady state k_eff = {k_eff:.6f}")
     print(f"{'t (s)':>8s}  {'P/P0':>10s}  {'bank 1':>8s}  {'bank 2':>8s}")
+    schedule = openndm.RodSchedule(rods, motion())
     for time, power in history:
-        at = positions_at(time)
+        at = schedule.positions(time)
         print(
             f"{time:8.2f}  {power:10.6f}  "
             f"{at['bank_1']:8.2f}  {at['bank_2']:8.2f}"
