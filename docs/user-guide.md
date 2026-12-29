@@ -908,6 +908,11 @@ continuing from a static solution.
 of a transient is that it moves. `transient.flux` and `transient.precursors`
 give the current state.
 
+**Check `converged`.** A step stops at `max_step_iterations`, 50 by default,
+whether or not it met `step_tolerance`, and does not raise. Steps much longer
+than the prompt time constant need thousands of iterations; the LMW benchmark
+takes up to 2600. Unconverged steps look like a time step that is too long.
+
 `transient.history` is every step so far, oldest first, so a series does not
 have to be accumulated by the caller:
 
@@ -956,9 +961,7 @@ do not.
 ### What is not implemented
 
 No exponential transformation, no adaptive time stepping and no decay heat. A
-transient with thermal-hydraulic feedback is in the next section. The nonlinear nodal coupling coefficients are held at their static values
-inside a step, so the nodal kernels drift from consistency as the flux shape
-moves; FDM has nothing to freeze.
+transient with thermal-hydraulic feedback is in the next section.
 
 ---
 

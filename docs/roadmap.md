@@ -73,7 +73,7 @@ the library (FR-XS-3), so the storage format does not change.
 2. **done** — `feat/kinetics-theta` — theta-method time integration of the
    full spatial operator. Observed order in Δt measured: 1.00 at θ=1, 2.00 at
    θ=0.5. The exponential flux transformation is *not* done and remains open.
-   Nor is the nonlinear nodal coupling re-converged inside a step.
+   `Settings.transient_nodal_update` re-solves the nodal coupling inside a step.
 3. **done** — `feat/doppler-sqrt-t` — FR-XS-7, `DopplerFeedback`. A √T
    dependence follows the physics of Doppler broadening, where a linear
    per-Kelvin coefficient is an approximation to it. Needed for LRA, whose
@@ -89,15 +89,11 @@ the library (FR-XS-3), so the storage format does not change.
 Steps 1 and 2 stand on their own evidence: null transient flat to 1 part in
 1e10, prompt jump to 0.5%, inhour period to 0.2%.
 
-**What LMW changed about the ordering.** The measured second order at
-theta = 1/2 is asymptotic and only visible for steps that resolve the prompt
-time constant. At the quarter-second an operational transient runs at, both
-weightings converge first order, and the deck's own step sits about 3.4% from
-the extrapolated peak while the mesh is converged to 0.06%. That promotes the
-exponential flux transformation from a line in "what is not done" to the
-single change that would most improve transient accuracy — it is the standard
-remedy for exactly this, and nothing else on this list competes with a 3%
-error at the step size the problem is meant to be run at.
+**What LMW says about the ordering.** Its 0.25 s step is converged to 0.005%
+once every step is iterated to its tolerance, so the exponential flux
+transformation would not improve its accuracy. The cost is the iteration: up
+to 2600 per step. A faster step solve is worth more here than a better time
+scheme.
 
 ## Phase 3 — thermal hydraulics (FR-TH) — steady state complete
 

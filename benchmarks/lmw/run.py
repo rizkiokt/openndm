@@ -18,18 +18,16 @@ history is reported and the verification is internal. Writing a reference
 curve down from memory and calling the agreement verification is the failure
 this project already made once, recorded in ``benchmarks/README.md``.
 
-What the internal checks establish is that the mesh is converged and the time
-step is not. Eight times the nodes moves the peak by 0.06%, while halving the
-deck's 0.25 s step moves it by 1.7% and is still falling first order. The
-scheme is second order at theta = 0.5, but only for steps that resolve the
-prompt time constant of about a millisecond; three hundred times that, which
-is what an operational transient runs at, is the stiff regime where the
-theta method loses an order. See ``benchmarks/README.md`` for the numbers.
+The deck's 0.25 s step is converged: four times finer moves the power at 20 s
+by 0.003%. That holds only when each step is iterated to its tolerance, which
+takes up to 2600 iterations here against a library default of 50, so ``run``
+raises the cap and refuses a step that still reaches it. See
+``benchmarks/README.md`` for the numbers.
 
 Run with ``python run.py``; ``--dt`` and ``--subdivide`` refine, and
 ``--rod-timing end`` places the banks at the end of each interval rather than
 its midpoint. The midpoint is the quadrature point the step's single frozen
-operator wants, but the order reduction above dominates the difference.
+operator wants.
 """
 
 from __future__ import annotations
@@ -192,6 +190,10 @@ def positions_at(time: float) -> dict[str, float]:
     return {name: position(name, time) for name in BANK_NAMES}
 
 
+MAX_STEP_ITERATIONS = 20000
+"""Iteration cap of one time step, well above what any step here takes."""
+
+
 def run(
     model,
     rods,
@@ -224,11 +226,18 @@ def run(
         Steady-state eigenvalue at the initial bank positions.
     history : ndarray, shape (n_samples, 2)
         Time in seconds and power relative to the steady state.
+
+    Raises
+    ------
+    ConvergenceError
+        If a time step reaches :data:`MAX_STEP_ITERATIONS`.
     """
     rods.insert(positions_at(0.0))
     model.refresh()
     steady = rods.converge_cusping(model)
-    transient = model.start_transient(theta=THETA)
+    transient = model.start_transient(
+        theta=THETA, max_step_iterations=MAX_STEP_ITERATIONS
+    )
     reference_power = transient.step(1.0e-12).total_power
 
     history = [(0.0, 1.0)]
@@ -241,6 +250,12 @@ def run(
         rods.reweight(transient.flux)
         step = transient.step(span)
         elapsed += span
+        if not step.converged:
+            raise openndm.exceptions.ConvergenceError(
+                f"the step ending at {elapsed} s did not converge",
+                step.iterations,
+                float("nan"),
+            )
         if record_every is None or elapsed >= next_sample - 1.0e-9:
             history.append((elapsed, step.total_power / reference_power))
             if record_every:

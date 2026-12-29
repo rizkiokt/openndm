@@ -90,7 +90,7 @@ feedback, LMW and the NEACRP static cases) and M8 (VTK export).
 | ID | State | Notes |
 |---|---|---|
 | FR-KIN-1 | done | Time-dependent multi-group diffusion with up to 8 precursor groups. Precursors are integrated in closed form over a step; the analytic solution is linear in the new fission source, so its implicit part folds into an effective fission spectrum rather than needing an iteration. |
-| FR-KIN-2 | partial | Theta-weighted integration, 0 < theta <= 1, default fully implicit. Observed order 1.00 at theta=1 and 2.00 at theta=0.5, measured against exact point kinetics inside the prompt layer. Those orders are asymptotic: at the quarter-second steps an operational transient uses, two hundred times the prompt time constant, both weightings converge first order, which on `benchmarks/lmw` leaves the deck's own step about 3.4% from the extrapolated peak power. The exponential transformation, which is the standard remedy, is not implemented. The nodal coupling corrections are held at their static values inside a step unless `Settings.transient_nodal_update` is on, which re-solves the two-node problems with the time and delayed terms in them. |
+| FR-KIN-2 | partial | Theta-weighted integration, 0 < theta <= 1, default fully implicit. Observed order 1.00 at theta=1 and 2.00 at theta=0.5, measured against exact point kinetics inside the prompt layer. Second order also holds at the quarter-second steps of an operational transient, provided each step is iterated to `step_tolerance`, which takes far more than the default 50 iterations. The exponential transformation is not implemented. The nodal coupling corrections are held at their static values inside a step unless `Settings.transient_nodal_update` is on, which re-solves the two-node problems with the time and delayed terms in them. |
 | FR-KIN-3 | not started | Adaptive time stepping. |
 | FR-KIN-4 | partial | Any change the caller makes between steps is picked up: cross sections, compositions, rod bank positions, and the coupling coefficients derived from the diffusion coefficient. `Model.refresh` is refused during a transient, because the retained flux is the transient's state rather than a cache, and a step re-reads all of the above by itself. `ControlRods.reweight` re-weights a partially rodded node against a flux already in hand, which is how cusping works in a transient, where the static solve `converge_cusping` runs would discard the time-dependent flux. `benchmarks/lmw` schedules two banks against time; there is no driver in the library that does. |
 | FR-KIN-5 | not started | Decay heat. |
@@ -230,10 +230,8 @@ different core. See `benchmarks/README.md`.
 
 The LMW deck establishes something different, because it has no reference to
 reproduce: it is the first problem to run rod banks, cusping, precursors and
-theta integration together, and the first measurement of what the missing
-exponential transformation costs. Its mesh is converged — eight times the
-nodes moves the peak power by 0.06% — while its time step is not, and the
-gap between those two is the finding. See `benchmarks/README.md`.
+theta integration together. Its time step is converged once every step is
+iterated to its tolerance. See `benchmarks/README.md`.
 
 The NEACRP deck is the first comparison of a coupled calculation against a
 published reference. A boron search evaluated against a converged

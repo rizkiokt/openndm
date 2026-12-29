@@ -61,6 +61,12 @@ All notable changes to OpenNDM are recorded here. The format follows
   powers of `Sigma_r h^2 / D`, so the quadratic source moment was 0.2% off at
   1e-3 and had no correct digit at 1e-4. A power series now takes over below
   1. No benchmark moves: the IAEA and BIBLIS decks sit above that range.
+- **The LMW time step was never the error.** The deck stopped every step at the
+  default 50 iterations, unconverged, and the docs read the result as a first
+  order time discretisation 3.4% off at 0.25 s. With converged steps the peak
+  is 1.7247 at any step from 1 s to 0.0625 s, against 1.66 before, and
+  Crank-Nicolson is second order there. The claims in the theory manual,
+  status page, roadmap and the 0.3.0 entry below are superseded.
 - `benchmarks/performance` takes the corrected map and is described as
   IAEA-derived. One of its shuffle swaps moved, because the old one would now
   put a reflector in the core.

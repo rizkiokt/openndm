@@ -780,34 +780,33 @@ this kind stays hidden.
 
 ### 11.1 The order an operational transient actually sees
 
-The orders above are asymptotic, and a reactor transient is not run in the
-regime where they hold. The prompt time constant is
-$\Lambda / (\beta - \rho)$, of order a millisecond; an operational transient
-runs at a quarter of a second, some two hundred times larger. That is the
-stiff regime, and the $\theta$ method loses an order in it.
+The prompt time constant is $\Lambda / (\beta - \rho)$, of order a millisecond,
+and an operational transient runs at a quarter of a second, some two hundred
+times larger. The order survives that. Measured on the LMW core with a smooth
+0.4% ramp of the thermal absorption of one fuel over 2 s, the ramp taken at
+each step's midpoint, from the power at the end of the ramp:
 
-Measured on the LMW core with a smooth cross section ramp, so that nothing
-but the time discretisation is in play:
+| $\Delta t$, s | change on halving, $\theta = 1/2$ | order |
+|---|---|---|
+| 0.5 to 0.25 | -3.0% | |
+| 0.25 to 0.125 | -0.62% | 2.3 |
+| 0.125 to 0.0625 | -0.13% | 2.2 |
+| 0.0625 to 0.03125 | -0.03% | 2.0 |
 
-| $\Delta t$ | Relative to $\Lambda/(\beta-\rho)$ | $\theta = 1/2$ | $\theta = 1$ |
-|---|---|---|---|
-| $5\times10^{-5}$ – $8\times10^{-4}$ s | order 1 | **2.05** | 1.03 |
-| $0.0625$ – $1$ s | order $10^{2}$ | **1.0** | 1.0 |
+Two conditions apply, and missing either looks like a loss of order.
 
-Both weightings converge, and at a quarter of a second Crank-Nicolson is
-still the more accurate of the two, but it converges first order and not
-second. It does not ring: the scheme is not L-stable, so the prompt mode is
-damped only weakly, yet on this problem the power history stays monotone
-under refinement.
+- **Every step must meet `step_tolerance`.** These steps take 1800 to 4300
+  iterations. With the default cap of 50 the same runs change by 4 to 14% per
+  halving, at an apparent order that stays below one. Check
+  `TransientStep.converged`.
+- **A changing cross section belongs at the step's midpoint** for
+  $\theta = 1/2$, because the step holds one operator over the interval. At
+  the end of the interval the same ramp is first order.
 
-The cost is quantified in `benchmarks/README.md`: on LMW the mesh is
-converged to 0.06% at the peak while the deck's own time step is about 3%
-away from the extrapolated answer. This is the argument for the exponential
-transformation of §10.4 — factoring the fast exponential out of the flux is
-what lets a large step stay accurate, and it is the piece that would move
-this table.
+An earlier version of this section reported that the method itself drops to
+first order at these steps. It measured capped steps.
 
-
+---
 
 ## 12. Water properties
 

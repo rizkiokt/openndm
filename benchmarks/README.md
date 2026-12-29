@@ -9,7 +9,7 @@ own directory.
 | `iaea2d/` | 2-group PWR, quarter core, 2D | Published `k_eff = 1.029585` | NEM +0.2, SANM +6.0 pcm at 2×2 nodes per assembly | **Verified** |
 | `iaea3d/` | 2-group PWR, quarter core, 3D | Published `k_eff = 1.02903` | NEM +2.6, SANM +10.5 pcm at 2×2 nodes per assembly, 10 cm layers | **Verified** |
 | `biblis2d/` | 2-group PWR, quarter core, 2D, 8 compositions | Published `k_eff = 1.02511` | SANM −1.4 pcm at one node per assembly | **Verified** |
-| `lmw/` | 2-group PWR rod transient, 3D | None in the specification | Power history, converged in mesh, not in time step | **Reported, not compared** |
+| `lmw/` | 2-group PWR rod transient, 3D | None in the specification | Power history, converged in time step | **Reported, not compared** |
 | `neacrp/` | 2-group PWR rod ejection, 3D, 11 compositions, coupled | Published critical boron, NEA/NSC/DOC(93)25 Table 3.1 | Boron within **3.5 ppm** cold and **2.8 ppm** coupled; Doppler within **3.4 K** | **Verified on boron and temperature; peaking open** |
 
 The specification's acceptance criterion is 100 pcm on `k_eff` for a static
@@ -224,7 +224,7 @@ curve down from memory and call the agreement verification; the BIBLIS record
 below is what that looks like when it goes wrong.
 
 Steady state at the initial bank positions, SANM, one node per 10 cm:
-`k_eff = 0.999553`, which is 45 pcm from critical — an operating core, as the
+`k_eff = 0.999569`, which is 43 pcm from critical — an operating core, as the
 scenario requires.
 
 Power relative to the steady state, SANM, θ = 0.5, banks placed at each
@@ -232,46 +232,46 @@ interval's midpoint:
 
 ```
       dt         5s        10s        20s        26s        30s        45s        60s
-  1.0000   1.069233   1.212338   1.519106   1.504421   1.371651   0.676743   0.411153
-  0.5000   1.091074   1.263382   1.608773   1.555924   1.385818   0.652353   0.401617
-  0.2500   1.106658   1.297768   1.662396   1.581240   1.389587   0.641001   0.397705
-  0.1250   1.116069   1.317963   1.691344   1.593226   1.390426   0.635640   0.396002
-  0.0625   1.121255   1.328937   1.706300   1.598944   1.390572   0.633043   0.395213
+  1.0000   1.126515   1.341691   1.723181   1.605081   1.390910   0.630514   0.392411
+  0.5000   1.126799   1.340439   1.721528   1.604715   1.390804   0.630814   0.394720
+  0.2500   1.126633   1.340230   1.721317   1.604683   1.390837   0.630841   0.394689
+  0.1250   1.126664   1.340272   1.721264   1.604550   1.390852   0.630855   0.394690
+  0.0625   1.126636   1.340237   1.721270   1.604597   1.390899   0.630869   0.394689
 ```
 
 The shape is the one the scenario is built to produce: the power rises while
 only bank 2 is moving, peaks near 20 s as bank 1 overtakes it, and ends below
 where it started, with the banks worth −299 pcm net.
 
-### The time step is the error, and the mesh is not
+### Every step has to be iterated to its tolerance
 
-Eight times the nodes — 4 680 to 37 440 — moves `k_eff` by 1 pcm and the peak
-by 0.06%:
+The deck's 0.25 s step is converged in time: a step four times finer moves the
+power by 0.005% or less.
+
+Earlier versions of this page said the opposite, that the 0.25 s step sat 3.4%
+below the extrapolated peak and converged first order. That was the iteration
+and not the time step. A step needs up to 2600 iterations to reach
+`step_tolerance`, the library default `max_step_iterations` is 50, and
+`TransientStep.converged` was not checked. Smaller steps start closer to their
+answer, so the leftover error shrank with the step and looked like a time
+discretisation error. The deck now sets a cap of 20000 and fails on a step
+that reaches it.
+
+### The mesh moves the tail and not the peak
+
+Eight times the nodes at a 0.5 s step moves the peak by 0.02% and the power at
+60 s by -1.2%:
 
 ```
  sub   nodes     k_eff        5s       10s       20s       30s       45s       60s
-   1    4680  0.999553  1.106658  1.297768  1.662396  1.389587  0.641001  0.397705
-   2   37440  0.999563  1.107148  1.299033  1.663423  1.385590  0.635054  0.392932
+   1    4680  0.999569  1.126799  1.340439  1.721528  1.390804  0.630814  0.394720
+   2   37440  0.999567  1.127301  1.341825  1.722393  1.386249  0.624722  0.389847
 ```
 
-The time step is a different matter. The successive differences at the peak
-are 0.0897, 0.0536, 0.0289, 0.0150 — halving, which is **first order** — so
-the extrapolated peak is about 1.721 and the deck's own 0.25 s step sits
-about 3.4% below it.
-
-This is not a defect in the scheme. θ = 1/2 is second order, and measured at
-2.05 on this core when the step resolves the prompt time constant of about a
-millisecond. An operational transient runs two hundred times coarser than
-that, which is the stiff regime where the θ method loses an order; §11.1 of
-`docs/theory.md` has the measurement. It is the quantitative case for the
-exponential flux transformation, which is the piece of FR-KIN-2 that is not
-implemented, and this is the first number that says what its absence costs.
-
-Two approximations sit underneath and are smaller than the above: the
-nonlinear coupling coefficient D-hat is frozen at its static value for the whole
-transient, and the cusping mixture is re-weighted against the previous step's
-flux rather than the current one. Turning the flux weighting off entirely, or
-switching from SANM to FDM, changes the observed convergence not at all.
+Two approximations remain. The cusping mixture is weighted on the previous
+step's flux. The nodal coupling correction is held at its static value; with
+`transient_nodal_update` on, the peak goes from 1.72465 to 1.72312 and the
+power at 60 s from 0.39469 to 0.38742.
 
 ## performance — the acceptance cases, measured for the first time
 
