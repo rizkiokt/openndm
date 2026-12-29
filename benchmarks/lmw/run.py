@@ -202,6 +202,8 @@ def run(
     total: float = TOTAL_TIME,
     rod_timing: str = "midpoint",
     record_every: float | None = None,
+    update_coupling: bool = False,
+    iterations: list[int] | None = None,
 ):
     """Run the transient and return the steady state and the power history.
 
@@ -219,6 +221,10 @@ def run(
         point a ramp asks for; see ``docs/theory.md``.
     record_every : float, optional
         Sampling interval for the returned history. Every step by default.
+    update_coupling : bool, optional
+        Re-solve the two-node problems inside every step.
+    iterations : list of int, optional
+        Receives the iteration count of every step.
 
     Returns
     -------
@@ -236,7 +242,10 @@ def run(
     model.refresh()
     steady = rods.converge_cusping(model)
     transient = model.start_transient(
-        theta=THETA, max_step_iterations=MAX_STEP_ITERATIONS
+        theta=THETA,
+        max_step_iterations=MAX_STEP_ITERATIONS,
+        transient_nodal_update=update_coupling,
+        nodal_update_interval=20 if update_coupling else 1,
     )
     reference_power = transient.step(1.0e-12).total_power
 
@@ -250,6 +259,8 @@ def run(
         rods.reweight(transient.flux)
         step = transient.step(span)
         elapsed += span
+        if iterations is not None:
+            iterations.append(step.iterations)
         if not step.converged:
             raise openndm.exceptions.ConvergenceError(
                 f"the step ending at {elapsed} s did not converge",

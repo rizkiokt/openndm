@@ -1,0 +1,169 @@
+# Sensitivity studies
+
+What the results depend on, beyond the reference comparisons in
+[`README.md`](README.md). The records are in `results/`. SANM unless stated.
+"Held" and "updated" refer to the nodal coupling correction inside a time step,
+`Settings.transient_nodal_update`.
+
+## NEACRP at full power
+
+`python neacrp/study.py A2 --worth --final --transient --coupling both`
+
+These runs weight a partly rodded node by the rod's volume fraction, so they
+differ slightly from `neacrp/run.py`. Layers count the fuelled part. The 34
+and 66 layer meshes put a plane at every rod tip and split evenly between.
+
+| case | layers | boron, ppm | mean Doppler, C | peak centreline, C | F_Q | frozen worth, pcm | at-power worth, pcm |
+|---|---|---|---|---|---|---|---|
+| A2 | 16 | 1157.22 | 550.69 | 1735.9 | 2.320 | 53.70 | 90.75 |
+| A2 | 34 | 1158.86 | 549.02 | 1699.4 | 2.270 | 53.77 | 89.77 |
+| A2 | 66 | 1158.54 | 548.99 | 1700.9 | 2.273 | 53.94 | 89.84 |
+| B2 | 16 | 1185.98 | 548.06 | 1633.9 | 2.187 | 31.46 | 93.58 |
+| B2 | 34 | 1186.08 | 546.63 | 1581.4 | 2.128 | 36.38 | 100.40 |
+| B2 | 66 | 1185.80 | 546.60 | 1581.7 | 2.127 | 36.57 | 100.69 |
+| C2 | 16 | 1157.22 | 550.69 | 1735.9 | 2.320 | 51.40 | 81.33 |
+
+A2 is the same to every digit shown with 10, 20, 40 and 80 pellet rings.
+Final power at fixed boron on 16 layers: A2 1.03722, B2 1.03932, C2 1.03335.
+
+Ejection over 0.1 s, 5 ms steps to 0.2 s and then 50 ms, fully implicit:
+
+| case | layers | peak, held | peak, updated | time, s | 5 s power, updated | 5 s Doppler, updated, C |
+|---|---|---|---|---|---|---|
+| A2 | 16 | 1.08419 | 1.08013 | 0.090 | 1.03609 | 559.79 |
+| A2 | 34 | 1.08332 | 1.07984 | 0.090 | 1.03620 | 558.11 |
+| A2 | 66 | 1.08358 | 1.08005 | 0.090 | 1.03624 | 558.09 |
+| B2 | 16 | 1.05961 | 1.05711 | 0.095 | 1.03708 | 556.16 |
+| B2 | 34 | 1.06526 | 1.06415 | 0.095 | 1.04043 | 555.54 |
+| B2 | 66 | 1.06560 | 1.06443 | 0.095 | 1.04057 | 555.54 |
+| C2 | 16 | 1.07575 | 1.07329 | 0.095 | 1.03226 | 558.76 |
+
+PANTHER gives a peak of 1.080 at 0.100 s (1993) and 1.083 at 0.095 s (1997)
+for A2, and 1.063 at 0.120 s and 1.064 at 0.100 s for B2. Halving the steps
+moves the 16 layer peaks by at most 4e-5.
+
+One change at a time, 16 layers, updated:
+
+| case | change | boron, ppm | frozen worth, pcm | peak |
+|---|---|---|---|---|
+| A2 | none | 1157.22 | 53.70 | 1.08013 |
+| A2 | film coefficient 2e4 W/(m^2 K), from 3e4 | 1152.89 | 54.37 | 1.08128 |
+| A2 | film coefficient 5e4 W/(m^2 K) | 1160.73 | 53.17 | 1.07914 |
+| A2 | a channel per node, 2x2 per assembly | 1154.44 | 54.34 | 1.08104 |
+| A2 | rod mixed in the transport cross section, not in D | 1157.22 | 53.70 | 1.08014 |
+| A2 | driver above the absorber | 1157.22 | 53.70 | 1.08014 |
+| B2 | none | 1185.98 | 31.46 | 1.05711 |
+| B2 | coolant held at its initial state | 1185.98 | | 1.06013 |
+
+The driver never enters the model in A2: the absorber is 362 cm long and its
+top is above the core for any bank withdrawn past about step 17. In A1, with
+banks at step 0, it adds 0.04 ppm and 0.08 pcm of worth.
+
+With the coolant held, the B2 power settles at 1.0480 after 5 s instead of
+1.0371, and its peak is at 0.55 s.
+
+## NEACRP A1, ejection from zero power
+
+`python neacrp/study.py A1 --transient --coupling updated --burst 1.0`
+
+| step to 1 s, ms | peak | time, s | 5 s power | 5 s Doppler, C |
+|---|---|---|---|---|
+| 5 | 0.745 | 0.500 | 0.1979 | 324.61 |
+| 2.5 | 0.733 | 0.510 | 0.1974 | 324.45 |
+| 1.25 | 0.727 | 0.518 | 0.1972 | 324.37 |
+| PANTHER 1993 | 1.18 | 0.560 | 0.196 | 324.30 |
+| PANTHER 1997 | 1.27 | 0.538 | 0.197 | 324.90 |
+
+**The peak is about 40% low and the cause is not known.** The time step is not
+it, and the ejected worth is 819.8 pcm against 821.8. The rod is worth only
+60 pcm more than the delayed fraction, so the peak is very sensitive.
+
+## Assembly power
+
+`python assembly_power.py --problem iaea3d --subdivide 2 --dz 10`
+
+Largest relative error in any assembly power, percent. IAEA-3D is against
+ANL-7416 Supplement 2, solution 11-A1-1, Table 3.
+
+| problem | nodes per assembly | layers, cm | FDM | NEM | SANM |
+|---|---|---|---|---|---|
+| IAEA-3D | 1x1 | 20 | 23.50 | 1.97 | 8.98 |
+| IAEA-3D | 1x1 | 10 | 23.48 | 2.00 | 8.90 |
+| IAEA-3D | 2x2 | 20 | 22.86 | 0.98 | 0.79 |
+| IAEA-3D | 2x2 | 10 | 22.82 | 0.95 | 0.85 |
+| IAEA-3D | 4x4 | 10 | 13.48 | 0.41 | 0.40 |
+| BIBLIS-2D | deck mesh | | 22.94 | 0.89 | 0.25 |
+| BIBLIS-2D | 2 per deck node | | 3.34 | 0.09 | 0.10 |
+| BIBLIS-2D | 4 per deck node | | 0.75 | 0.10 | 0.10 |
+
+The BIBLIS map was read from a reprint of Mueller and Weiss (1991), not the
+original. It prints one assembly as both 1.081 and 1.088; the solver gives
+1.0888. The table leaves that assembly out. Counting it as 1.081 makes the
+converged error 0.72%.
+
+## Colorset with absorber rods
+
+`openmc_colorset/run.py`
+
+A reflected 2x2 checkerboard of 9x9 pin assemblies, eight Ag-In-Cd rods in
+assembly B. OpenNDM with SANM at 4x4 nodes per assembly, minus OpenMC
+0.16.0 with ENDF/B-VIII.0, over six paired seeds of 20000 particles and 60
+active batches. Intervals are 95%, Student. OpenMC gives assembly A 1.2989 of
+the mean power and k = 1.13869.
+
+| groups | constants from | factors | power of A, % | power of B, % | k, pcm |
+|---|---|---|---|---|---|
+| 2 | colorset | none | -0.99 ± 0.07 | +1.83 ± 0.14 | -277 ± 86 |
+| 2 | colorset | ADF | +1.51 ± 0.09 | -2.79 ± 0.16 | +641 ± 95 |
+| 2 | isolated | none | +1.13 ± 0.08 | -2.09 ± 0.14 | +441 ± 79 |
+| 2 | isolated | ADF | +3.56 ± 0.12 | -6.60 ± 0.20 | +1359 ± 90 |
+| 8 | colorset | none | -2.55 ± 0.07 | +4.73 ± 0.15 | -831 ± 90 |
+| 8 | colorset | ADF | +0.13 ± 0.11 | -0.24 ± 0.20 | +127 ± 100 |
+| 8 | isolated | none | -1.99 ± 0.07 | +3.68 ± 0.14 | -887 ± 79 |
+| 8 | isolated | ADF | +0.68 ± 0.11 | -1.26 ± 0.20 | +80 ± 90 |
+
+Two groups with discontinuity factors is the worst choice here, and eight
+groups with them the best.
+
+## Nodal iterations that fail
+
+`python neacrp/coupling_study.py B2 --kernel nem --boron 1186.4`
+
+Largest `|dhat| / dtilde` between fuelled nodes, tip planes added to the deck
+mesh without redistributing the layers. Cold start, 2000 outers at most.
+
+| case | thinnest layer, cm | limit 10 | limit 1 | ratio in the fuel, limit 10 |
+|---|---|---|---|---|
+| A2, 16 layers, NEM, control | 7.70 | converges, 49 outers | converges, 39 | 0.65 |
+| A2, 34 even layers, NEM, control | 3.85 | converges, 54 | converges, 54 | 0.44 |
+| A2, 34 layers, NEM | 1.58 | stalls at 6.5e-4 | stalls at 2.9e-3 | 0.44 |
+| B2, 18 layers, NEM | 3.13 | breaks down at outer 18 | never settles | 0.7, then 10 |
+| A2, 66 layers, SANM | 0.35 | stalls at 0.05 | stalls at 0.02 | 10 at outer 30 |
+
+- A2 on 34 layers has the same ratio as the control that converges, so the
+  size of the correction is not what stalls it.
+- B2 starts to grow at the 3.13 cm layers around the rod tip, at 277 to
+  304 cm, between outers 10 and 15 and before any face is limited.
+- A2 on 66 layers reaches the limit at the 0.345 cm layer, 356 cm.
+- The largest ratio overall is usually in the bottom reflector, in the runs
+  that converge as well.
+- Lowering the limit to 1 rescues none of the three.
+
+## Timing
+
+`python timing.py --threads 1`
+
+Median of five runs, each in its own process, on an idle AMD Ryzen 9 6900HX
+(8 physical cores, `powersave`), Release build. Wall time is the solve
+without start-up.
+
+| case | iterations | 1 thread, s | 8 threads, s | peak memory, MB |
+|---|---|---|---|---|
+| IAEA-3D, SANM, 2x2, 10 cm layers | 230 outers | 5.39 | 2.37 | 58 |
+| LMW, 60 s at 0.25 s, held | 369214 | 131.8 | 98.2 | 55 |
+| NEACRP A2 boron search | 58 thermal | 11.9 | 7.6 | 60 |
+| NEACRP A2 ejection, 5 s, updated | 53836 | 92.8 | 80.0 | 63 |
+
+Eight threads buy 2.3 times on the static solve and 1.2 to 1.6 on the rest.
+The `wall_s` of the other records was taken with several jobs running and is
+not a timing.

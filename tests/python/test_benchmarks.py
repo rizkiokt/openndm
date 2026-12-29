@@ -458,3 +458,30 @@ def test_lmw_power_rises_then_falls():
     assert power[-1] < 1.0, power[-1]
     rising = power[: peak + 1]
     assert np.all(np.diff(rising) > 0.0), "power should rise monotonically first"
+
+
+def _assembly_power():
+    spec = importlib.util.spec_from_file_location(
+        "assembly_power", BENCHMARKS / "assembly_power.py"
+    )
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+@pytest.mark.parametrize("problem", ["iaea3d", "biblis2d"])
+def test_the_published_power_maps_average_to_one(problem):
+    deck = _assembly_power()
+    _, octant, widths = deck.PROBLEMS[problem]
+    power = deck.full_map(octant, widths.size)
+    average = deck.core_average(power, np.outer(widths, widths))
+    assert average == pytest.approx(1.0, abs=1.0e-3)
+
+
+@pytest.mark.parametrize(
+    ("problem", "subdivide", "limit_percent"),
+    [("biblis2d", 2, 0.15), ("iaea3d", 2, 1.0)],
+)
+def test_assembly_powers_match_the_published_map(problem, subdivide, limit_percent):
+    row = _assembly_power().compare(problem, subdivide, 20.0, "sanm")
+    assert row["E_A_without_doubtful_percent"] < limit_percent

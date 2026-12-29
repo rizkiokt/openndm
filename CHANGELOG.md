@@ -19,6 +19,11 @@ All notable changes to OpenNDM are recorded here. The format follows
   Off by default, so existing results do not move.
 - `Model.coupling_coefficients` returns the finite difference and corrected
   coupling of every surface, also after a solve that failed.
+- **Sensitivity studies** (`benchmarks/studies.md`): NEACRP full-power states
+  and ejections over mesh, film coefficient, channels and rod mixing; the A1
+  ejection; IAEA-3D and BIBLIS-2D assembly powers against published maps; a
+  rodded OpenMC colorset; failing nodal iterations; and timings. The A1 power
+  peak is about 40% below PANTHER, unexplained.
 - Tests for the IAEA fuel assembly count, for the 2D assembly powers against
   ANL-7416, and for refined-mesh eigenvalues to 2 pcm in 2D and 15 pcm in 3D.
 
