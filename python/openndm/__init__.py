@@ -54,7 +54,7 @@ from .pin import (
     neacrp_fuel_conductivity,
     neacrp_fuel_heat_capacity,
 )
-from .rods import ControlRodBank, ControlRods, RodWorth
+from .rods import ControlRodBank, ControlRods, RodSchedule, RodWorth
 from .settings import Settings
 from .statepoint import StatePoint, write_statepoint
 from .thermal import (
@@ -104,6 +104,7 @@ __all__ = [
     "PinGeometry",
     "PinState",
     "Result",
+    "RodSchedule",
     "RodWorth",
     "SaturationProperties",
     "Settings",

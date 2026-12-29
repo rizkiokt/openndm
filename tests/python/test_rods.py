@@ -690,3 +690,98 @@ def test_reweight_reports_nothing_to_do_on_a_plane_boundary(tight):
     rods.insert(A=30.0)
     model.refresh()
     assert rods.reweight(model.solve().flux) is None
+
+
+def kinetic_cusp_model(tight, start):
+    """The cusping core with kinetics data, solved with the bank at ``start``."""
+    geometry, library, rods = cusp_core()
+    for index in (FUEL, RODDED, CUSP):
+        library.set_composition(index, inv_velocity=[1.0e-6])
+    library.set_delayed(beta=[0.0065], decay_constant=[0.08])
+    library.finalize(warn=False)
+    rods.insert(A=start)
+    model = openndm.Model(geometry, library, tight)
+    rods.converge_cusping(model)
+    return model, rods
+
+
+INSERTION = {"A": [(0.1, 95.0), (0.3, 65.0)]}
+"""Motion of the cusping core's bank, s and steps."""
+
+
+def test_a_schedule_is_linear_between_its_points_and_flat_outside():
+    _, _, rods = cusp_core()
+    schedule = openndm.RodSchedule(rods, INSERTION)
+    positions = [schedule.positions(t)["A"] for t in (0.0, 0.1, 0.2, 0.3, 9.0)]
+    assert positions == pytest.approx([95.0, 95.0, 80.0, 65.0, 65.0])
+
+
+def test_schedule_steps_land_on_every_breakpoint():
+    _, _, rods = cusp_core()
+    schedule = openndm.RodSchedule(rods, INSERTION)
+    lengths = schedule.step_lengths(end=0.35, dt=0.04)
+    boundaries = np.cumsum(lengths)
+    assert lengths.max() <= 0.04
+    assert boundaries[-1] == pytest.approx(0.35)
+    for breakpoint_ in schedule.breakpoints:
+        assert np.min(np.abs(boundaries - breakpoint_)) < 1.0e-12
+
+
+def test_schedule_steps_are_not_split_by_round_off():
+    _, _, rods = cusp_core()
+    schedule = openndm.RodSchedule(rods, INSERTION)
+    assert schedule.step_lengths(end=0.3, dt=0.1) == pytest.approx([0.1] * 3)
+
+
+@pytest.mark.parametrize(("timing", "fraction"), [("midpoint", 0.5), ("end", 1.0)])
+def test_a_scheduled_transient_matches_moving_the_bank_by_hand(
+    tight, timing, fraction
+):
+    dt = 0.05
+    model, rods = kinetic_cusp_model(tight, 95.0)
+    transient = model.start_transient()
+    by_hand = []
+    for _ in range(6):
+        time = transient.time + fraction * dt
+        rods.insert(A=float(np.interp(time, [0.1, 0.3], [95.0, 65.0])))
+        rods.reweight(transient.flux)
+        by_hand.append(transient.step(dt).total_power)
+
+    model, rods = kinetic_cusp_model(tight, 95.0)
+    schedule = openndm.RodSchedule(rods, INSERTION, timing=timing)
+    transient = model.start_transient(rod_schedule=schedule)
+    scheduled = [transient.step(dt).total_power for _ in range(6)]
+
+    assert scheduled == by_hand
+    assert scheduled[-1] < 0.9 * scheduled[0]
+
+
+def test_a_transient_refuses_a_schedule_that_starts_elsewhere(tight):
+    model, rods = kinetic_cusp_model(tight, 50.0)
+    schedule = openndm.RodSchedule(rods, INSERTION)
+    with pytest.raises(openndm.InputError, match="starts at 95"):
+        model.start_transient(rod_schedule=schedule)
+
+
+@pytest.mark.parametrize(
+    ("motion", "options", "match"),
+    [
+        ({}, {}, "at least one bank"),
+        ({"B": [(0.0, 1.0)]}, {}, "B"),
+        ({"A": [(0.0, 1.0), (0.0, 2.0)]}, {}, "times must increase"),
+        ({"A": [(0.0, -1.0)]}, {}, "must not be negative"),
+        ({"A": [0.0, 1.0]}, {}, "pairs"),
+        ({"A": [(0.0, 1.0)]}, {"timing": "start"}, "timing"),
+    ],
+)
+def test_an_impossible_schedule_is_refused(motion, options, match):
+    _, _, rods = cusp_core()
+    with pytest.raises(openndm.InputError, match=match):
+        openndm.RodSchedule(rods, motion, **options)
+
+
+@pytest.mark.parametrize(("end", "dt"), [(0.0, 0.1), (1.0, 0.0)])
+def test_schedule_steps_need_an_interval_and_a_length(end, dt):
+    _, _, rods = cusp_core()
+    with pytest.raises(openndm.InputError):
+        openndm.RodSchedule(rods, INSERTION).step_lengths(end=end, dt=dt)

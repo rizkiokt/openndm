@@ -877,6 +877,25 @@ rods.insert(A=0.0)                  # scram
 step = transient.step(1.0e-3)
 ```
 
+Banks that follow a known path take a schedule instead. It places them before
+every step and re-weights a partially rodded node against the current flux:
+
+```python
+schedule = openndm.RodSchedule(rods, {"A": [(0.0, 0.0), (0.1, 228.0)]})
+rods.insert(schedule.positions(0.0))
+model.refresh()
+model.solve()
+
+transient = model.start_transient(rod_schedule=schedule)
+for dt in schedule.step_lengths(end=1.0, dt=0.005):
+    transient.step(dt)
+```
+
+Times are in seconds and positions in steps. `step_lengths` ends a step at
+every corner of the motion. Banks are read at the middle of each step, or at
+its end with `timing="end"`. `start_coupled_transient` takes the same
+argument.
+
 **Do not call `model.refresh()` between steps.** A step re-reads the cross
 sections, the node compositions and the coupling coefficients by itself, so
 `refresh()` raises during a transient.

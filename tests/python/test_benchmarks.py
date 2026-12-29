@@ -400,12 +400,19 @@ def test_lmw_bank_columns_match_the_deck():
 
 def test_lmw_rod_schedule_follows_the_deck():
     lmw = _lmw()
-    assert lmw.position("bank_2", 0.0) == 100.0
-    assert lmw.position("bank_2", 80.0 / 3.0) == pytest.approx(180.0)
-    assert lmw.position("bank_2", 60.0) == 180.0
-    assert lmw.position("bank_1", 7.5) == 180.0
-    assert lmw.position("bank_1", 47.5) == pytest.approx(60.0)
-    assert lmw.position("bank_1", 60.0) == 60.0
+    _, _, rods = lmw.build()
+    schedule = openndm.RodSchedule(rods, lmw.motion())
+    expected = {
+        0.0: (180.0, 100.0),
+        7.5: (180.0, 122.5),
+        80.0 / 3.0: (122.5, 180.0),
+        47.5: (60.0, 180.0),
+        60.0: (60.0, 180.0),
+    }
+    for time, (bank_1, bank_2) in expected.items():
+        assert schedule.positions(time) == pytest.approx(
+            {"bank_1": bank_1, "bank_2": bank_2}
+        )
 
 
 def test_lmw_steady_state_is_near_critical():
@@ -413,7 +420,7 @@ def test_lmw_steady_state_is_near_critical():
     lmw = _lmw()
     geometry, library, rods = lmw.build()
     model = openndm.Model(geometry, library, openndm.Settings(verbosity=0))
-    rods.insert(lmw.positions_at(0.0))
+    rods.insert(openndm.RodSchedule(rods, lmw.motion()).positions(0.0))
     model.refresh()
     k_eff = rods.converge_cusping(model).k_eff
     assert abs(pcm(k_eff, 1.0)) < 500.0, k_eff
