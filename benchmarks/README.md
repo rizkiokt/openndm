@@ -12,6 +12,9 @@ own directory.
 | `lmw/` | 2-group PWR rod transient, 3D | None in the specification | Power history, converged in time step | **Reported, not compared** |
 | `neacrp/` | 2-group PWR rod ejection, 3D, 11 compositions, coupled | Published critical boron, NEA/NSC/DOC(93)25 Table 3.1 | Boron within **3.5 ppm** cold and **2.8 ppm** coupled; Doppler within **3.4 K** | **Verified on boron and temperature; peaking open** |
 
+Mesh, time step, model and data sensitivities are in
+[`studies.md`](studies.md), with their records in `results/`.
+
 The specification's acceptance criterion is 100 pcm on `k_eff` for a static
 benchmark with a published solution. All four static decks meet it, though
 IAEA-3D with NEM needs more than one 20 cm node per assembly to. LMW is a

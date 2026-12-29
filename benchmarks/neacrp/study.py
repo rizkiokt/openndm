@@ -1,0 +1,637 @@
+#!/usr/bin/env python3
+"""NEACRP rod ejection sensitivity studies, steady and transient.
+
+One run is one case under one set of modelling choices. It searches the
+critical boron, then takes any of the ejected rod worths, the final power and
+the ejection transient from that state, and writes a JSON record.
+
+A node holding a rod tip takes the inserted fraction of the rod increment,
+NEACRP-L-335 Section 2.3. The specification applies that to the transport
+cross section; ``--mix D`` applies it to the diffusion coefficient instead.
+
+Run with ``python study.py A2 --worth --final --transient --output a2.json``.
+"""
+
+from __future__ import annotations
+
+import argparse
+import copy
+import json
+import os
+import sys
+import time
+from dataclasses import dataclass
+from itertools import pairwise
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+import neacrp_build as build
+import neacrp_data as deck
+import neacrp_reference as reference
+import numpy as np
+import run as steady
+
+import openndm
+
+EJECTED_BANK = {"A1": 1, "A2": 1, "B1": 3, "B2": 3, "C1": 8, "C2": 8}
+"""Ejected bank, NEACRP-L-335 Figures 3.1 to 3.6 against the deck's maps."""
+
+WITHDRAWN = 228.0
+"""Fully withdrawn position, steps."""
+
+EJECTION_TIME = 0.1
+"""Time the rod takes to leave the core, s. NEACRP-L-335 Section 3.2."""
+
+ABSORBER_LENGTH = 362.159
+"""Absorber length, cm. NEACRP-L-335 Section 2.1."""
+
+DRIVER_DELTA = np.array(
+    [
+        [0.00697102, 0.0000879034, 0.0, 0.0, 0.0, -0.00119034],
+        [-0.0113498, 0.00170043, 0.0, 0.0, 0.0, 0.0],
+    ]
+)
+"""Driver increment in the reflector, :data:`neacrp_data.DELTA_FIELDS`.
+
+NEACRP-L-335 Addendum Table 2.5.2. The driver never reaches the active core.
+"""
+
+BETA = 0.0076 * np.array([0.034, 0.200, 0.183, 0.404, 0.145, 0.034])
+"""Delayed fractions, NEACRP-L-335 Table 2.2."""
+
+DECAY = (0.0128, 0.0318, 0.1190, 0.3181, 1.4027, 3.9286)
+"""Precursor decay constants, 1/s. NEACRP-L-335 Table 2.2."""
+
+INVERSE_VELOCITY = (1.0 / 0.28e8, 1.0 / 0.44e6)
+"""Inverse group velocities, s/cm. NEACRP-L-335 Table 2.1."""
+
+FUEL_DENSITY = 10412.0 * (1.0 - 0.01248)
+"""Pellet density less dishing, kg/m^3. NEACRP-L-335 Section 2.7."""
+
+CLAD_DENSITY = 6600.0
+"""Cladding density, kg/m^3. NEACRP-L-335 Section 2.7."""
+
+
+@dataclass(frozen=True)
+class Options:
+    """Modelling choices of one run.
+
+    Attributes
+    ----------
+    case : str
+        NEACRP case, ``A1`` to ``C2``.
+    kernel : str
+        Nodal kernel.
+    mesh : {'base', 'graded', 'inserted'}
+        Deck layers; layers split evenly on each side of every rod tip; or
+        layers split evenly with the tips added as extra planes.
+    split : int
+        Subdivisions of each deck layer on the last two meshes.
+    rings : int
+        Pellet rings.
+    film : float
+        Film coefficient, W/(m^2 K).
+    channels : {'assembly', 'node'}
+        Thermal channel per assembly or per radial node.
+    mix : {'D', 'transport'}
+        Quantity the rod increment is volume weighted in.
+    driver : bool
+        Give the rod above the absorber the driver's increment.
+    fixed_coolant : bool
+        Hold the coolant at its initial state through the transient.
+    dhat_limit : float
+        Cap on the coupling correction.
+    """
+
+    case: str
+    kernel: str = "sanm"
+    mesh: str = "base"
+    split: int = 1
+    rings: int = 10
+    film: float = steady.FILM_COEFFICIENT
+    channels: str = "assembly"
+    mix: str = "D"
+    driver: bool = False
+    fixed_coolant: bool = False
+    dhat_limit: float = 10.0
+
+
+def tight_settings(**overrides: object) -> openndm.Settings:
+    """Settings every study solve runs with, but for ``overrides``."""
+    options = {
+        "verbosity": 0,
+        "k_tolerance": 1.0e-9,
+        "fission_source_tolerance": 1.0e-8,
+        "inner_tolerance": 1.0e-7,
+        "max_outer": 2000,
+    }
+    return openndm.Settings(**{**options, **overrides})
+
+
+def rod_tips(case: str) -> list[float]:
+    """Heights every absorber tip starts or ends at, cm."""
+    card = deck.CASES[case]
+    positions = [*card["positions"], WITHDRAWN]
+    return sorted({card["zero_position"] + card["step_size"] * p for p in positions})
+
+
+def axial_planes(case: str, mesh: str, split: int) -> np.ndarray:
+    """Axial plane heights of one mesh, cm, bottom to top."""
+    edges = np.r_[0.0, np.cumsum(build.geometry_of(case)["dz"])]
+    if mesh == "base":
+        return edges
+    tips = [tip for tip in rod_tips(case) if tip < edges[-1]]
+    if mesh == "inserted":
+        regular = [
+            np.linspace(lo, hi, split + 1)
+            for lo, hi in pairwise(edges)
+        ]
+        planes = np.unique(np.round(np.concatenate([*regular, tips]), 9))
+        return planes
+    planes = [0.0]
+    for lo, hi in pairwise(edges):
+        for end in [*(tip for tip in tips if lo < tip < hi), hi]:
+            start = planes[-1]
+            count = int(np.ceil(split * (end - start) / (hi - lo) - 1.0e-9))
+            planes.extend(np.linspace(start, end, count + 1)[1:])
+    return np.array(planes)
+
+
+def use_axial_mesh(case: str, planes: np.ndarray) -> None:
+    """Rewrite the deck's axial mesh onto ``planes`` for this process."""
+    name = f"{deck.CASES[case]['geometry']}_GEOMETRY"
+    data = copy.deepcopy(getattr(deck, name))
+    edges = np.r_[0.0, np.cumsum(data["dz"])]
+    centres = 0.5 * (planes[:-1] + planes[1:])
+    parent = np.searchsorted(edges, centres) - 1
+    data["assignment"] = np.asarray(data["assignment"])[parent].tolist()
+    data["dz"] = np.diff(planes).tolist()
+    data["z_div"] = [1] * parent.size
+    setattr(deck, name, data)
+
+
+class Channels:
+    """A thermal solver on assemblies or on radial nodes, driven per node.
+
+    Parameters
+    ----------
+    options : Options
+    fine : openndm.Geometry
+        Neutronics geometry.
+    """
+
+    def __init__(self, options: Options, fine: openndm.Geometry) -> None:
+        case = options.case
+        card = deck.CASES[case]
+        pins = openndm.PinGeometry(
+            fuel_radius=card["fuel_radius"],
+            gap_thickness=card["gap_thickness"],
+            clad_thickness=card["clad_thickness"],
+            pin_pitch=card["pin_pitch"],
+            n_pins=card["n_pins"],
+            n_guide_tubes=card["n_guide_tubes"],
+            guide_tube_radius=steady.GUIDE_TUBE_RADIUS,
+        )
+        self.conduction = openndm.PinConduction(
+            pins,
+            fuel_conductivity=openndm.neacrp_fuel_conductivity,
+            clad_conductivity=openndm.neacrp_clad_conductivity,
+            gap_conductance=steady.GAP_CONDUCTANCE,
+            film_coefficient=options.film,
+            n_rings=options.rings,
+            doppler_weight=build.DOPPLER_WEIGHT,
+            fuel_density=FUEL_DENSITY,
+            clad_density=CLAD_DENSITY,
+            fuel_heat_capacity=openndm.neacrp_fuel_heat_capacity,
+            clad_heat_capacity=openndm.neacrp_clad_heat_capacity,
+        )
+        mesh = build.coarse_geometry(case)
+        rows, columns = build.assembly_columns(case)
+        if options.channels == "node":
+            mesh = build.build_geometry(case)
+            rows, columns = np.arange(rows.size), np.arange(columns.size)
+        k, j, i = lattice_indices(fine)
+        mesh_map = np.asarray(mesh.lattice_to_node).reshape(mesh.shape)
+        self._target = mesh_map[k, rows[j], columns[i]]
+        self._n_mesh = mesh.n_nodes
+        self._to_whole_assembly = whole_assembly_factor(case, mesh)
+        self.channel = openndm.ChannelModel(
+            mesh,
+            pins,
+            mass_flow=card["mass_flow"],
+            inlet_temperature=card["inlet_temperature"],
+            pressure=build.PRESSURE,
+            direct_heating=card["direct_heating"],
+            conduction=self.conduction,
+            two_phase=True,
+        )
+        self._fuelled = ~np.isin(mesh.compositions, build.REFLECTOR)
+        self._volumes = np.asarray(mesh.volumes, dtype=float)
+        self._fixed_coolant = options.fixed_coolant
+        self._pin_state = None
+
+    def set_heat_source(self, q: np.ndarray) -> None:
+        gathered = np.bincount(self._target, weights=q, minlength=self._n_mesh)
+        self.channel.set_heat_source(gathered * self._to_whole_assembly)
+
+    def solve(self) -> None:
+        self.channel.solve()
+        self._pin_state = self.channel.pin_state
+
+    def advance(self, dt: float) -> None:
+        if not self._fixed_coolant:
+            self.channel.advance(dt)
+            self._pin_state = self.channel.pin_state
+            return
+        coolant = self.channel.get_temperatures()["moderator_temperature"]
+        self._pin_state = self.conduction.step(
+            self.channel.linear_heat_rate, coolant, self._pin_state, dt
+        )
+
+    def get_temperatures(self) -> dict[str, np.ndarray]:
+        coolant = self.channel.get_temperatures()["moderator_temperature"]
+        return {
+            "moderator_temperature": coolant[self._target],
+            "doppler_temperature": self._pin_state.doppler[self._target],
+        }
+
+    def get_densities(self) -> dict[str, np.ndarray]:
+        density = self.channel.get_densities()["moderator_density"]
+        return {"moderator_density": density[self._target]}
+
+    def mean_doppler(self) -> float:
+        """Fuel volume-average Doppler temperature, C."""
+        weights = self._volumes * self._fuelled
+        return float(np.average(self._pin_state.doppler, weights=weights)) - 273.15
+
+    def peak_centreline(self) -> float:
+        """Highest pellet centreline temperature, C."""
+        return float(self._pin_state.centre.max()) - 273.15
+
+
+def lattice_indices(geometry: openndm.Geometry) -> tuple[np.ndarray, ...]:
+    """Lattice indices ``(k, j, i)`` of every node, each ``(n_nodes,)``."""
+    mapping = np.asarray(geometry.lattice_to_node).reshape(geometry.shape)
+    active = np.argwhere(mapping >= 0)
+    order = np.argsort(mapping[mapping >= 0])
+    return tuple(active[order].T)
+
+
+def whole_assembly_factor(case: str, mesh: openndm.Geometry) -> np.ndarray:
+    """Whole-assembly area over the area of each node of ``mesh``."""
+    data = build.geometry_of(case)
+    full = max(data["dx"]) * max(data["dy"])
+    height = np.asarray(mesh.dz)[lattice_indices(mesh)[0]]
+    return full * height / np.asarray(mesh.volumes)
+
+
+class Core:
+    """One NEACRP core under one set of options, with its thermal feedback.
+
+    Every node carries its own composition, written directly from the local
+    state and the rod insertion.
+
+    Parameters
+    ----------
+    options : Options
+    """
+
+    def __init__(self, options: Options) -> None:
+        self.options = options
+        case = options.case
+        planes = axial_planes(case, options.mesh, options.split)
+        use_axial_mesh(case, planes)
+        self.card = deck.CASES[case]
+        self.geometry, self.base = build.per_node_geometry(case)
+        k, j, i = lattice_indices(self.geometry)
+        self._low, self._high = planes[:-1][k], planes[1:][k]
+        data = build.geometry_of(case)
+        printed = np.asarray(self.card["bank_map"], dtype=int)[::-1, :]
+        rows, columns = build.assembly_columns(case)
+        self._bank = printed[rows[j], columns[i]]
+        self.fuel_layers = int(np.sum((planes[1:] > 30.001) & (planes[1:] < 397.301)))
+        self.widths = data["dz"]
+        self.positions = np.array(self.card["positions"], dtype=float)
+        self.ppm = deck.BORON_REFERENCE
+        fuel, moderator, density = build.hzp_state()
+        n = self.base.size
+        self._state = (
+            np.full(n, fuel),
+            np.full(n, moderator),
+            np.full(n, density),
+        )
+        self._set_up_increments()
+        self.library = openndm.XSLibrary(deck.N_GROUPS, n)
+        self.library.set_delayed(BETA, DECAY)
+        for node in range(n):
+            self.library.set_composition(node, inv_velocity=INVERSE_VELOCITY)
+        self.write_library()
+        self.settings = tight_settings(
+            kernel=options.kernel, dhat_limit=options.dhat_limit
+        )
+        self.model = openndm.Model(self.geometry, self.library, self.settings)
+        self.thermal = Channels(options, self.geometry)
+        self.picard_iterations = 0
+
+    def _set_up_increments(self) -> None:
+        absorber = np.asarray(self.card["rod_delta"], dtype=float)[self.base].copy()
+        reflector = np.isin(self.base, build.REFLECTOR)
+        absorber[reflector, :, 2:4] = 0.0
+        self._absorber = absorber
+        self._driver = np.broadcast_to(DRIVER_DELTA, absorber.shape)
+
+    @property
+    def ejected(self) -> int:
+        """Index of the ejected bank into :attr:`positions`."""
+        return EJECTED_BANK[self.options.case] - 1
+
+    def inserted_fractions(self) -> tuple[np.ndarray, np.ndarray]:
+        """Share of each node holding absorber and driver, ``(n_nodes,)`` each."""
+        tips = self.card["zero_position"] + self.card["step_size"] * self.positions
+        tip = np.r_[np.inf, tips][self._bank]
+        top = tip + ABSORBER_LENGTH if self.options.driver else np.inf
+        width = self._high - self._low
+        rod = np.clip((self._high - tip) / width, 0.0, 1.0)
+        driver = np.clip((self._high - top) / width, 0.0, 1.0)
+        return rod - driver, driver
+
+    def write_library(self) -> None:
+        """Write every node's cross sections from the state and the rods."""
+        values = build.expanded_nodes(self.base, self.ppm, *self._state)
+        absorber, driver = (
+            share.reshape(-1, 1, 1) for share in self.inserted_fractions()
+        )
+        increment = absorber * self._absorber + driver * self._driver
+        rodded = values.copy()
+        rodded[:, :, :4] += increment[:, :, :4]
+        rodded[:, :, 5:] += increment[:, :, 4:]
+        diffusion = 1.0 / (3.0 * rodded[:, :, 0])
+        if self.options.mix == "D":
+            bare = values[:, :, 0]
+            diffusion = (
+                (1.0 - absorber - driver)[:, :, 0] / bare
+                + absorber[:, :, 0] / (bare + self._absorber[:, :, 0])
+                + driver[:, :, 0] / (bare + self._driver[:, :, 0])
+            ) / 3.0
+        for node in range(self.base.size):
+            row = rodded[node]
+            self.library.set_composition(
+                node,
+                D=diffusion[node],
+                absorption=row[:, 1],
+                nu_fission=row[:, 2],
+                kappa_fission=row[:, 3],
+                chi=row[:, 4],
+                scatter=row[:, 5:7],
+            )
+        self.library.finalize(warn=False)
+
+    def apply_state(self, temperatures: dict, densities: dict) -> None:
+        """Take one thermal state into the cross sections."""
+        self._state = (
+            temperatures["doppler_temperature"],
+            temperatures["moderator_temperature"],
+            densities["moderator_density"] / 1000.0,
+        )
+        self.write_library()
+
+    def coupled(self, power: float = 1.0) -> openndm.Result:
+        """Converged coupled state at a fraction of the case's own power."""
+        outcome = self.model.solve_coupled(
+            self.thermal,
+            self.apply_state,
+            total_power=2.0 * self.card["power"],
+            percent=0.5 * power * self.card["percent"],
+            tolerance=1.0e-6,
+            max_iterations=150,
+            relaxation=steady.RELAXATION,
+            warm_start=True,
+        )
+        self.picard_iterations += outcome.iterations
+        return outcome.result
+
+    def frozen(self) -> openndm.Result:
+        """Static solve at the thermal state the library already holds."""
+        self.write_library()
+        self.model.refresh()
+        return self.model.solve()
+
+    def search_boron(self, guess: float) -> openndm.BoronSearchResult:
+        """Critical boron with converged feedback, ppm."""
+
+        def apply_boron(library: openndm.XSLibrary, ppm: float) -> None:
+            self.ppm = ppm
+            self.write_library()
+
+        search = self.model.search_boron(
+            apply_boron,
+            guess=guess,
+            bracket=(0.0, 3000.0),
+            tolerance=1.0e-7,
+            evaluate_state=self.coupled,
+        )
+        self.ppm = search.boron
+        return search
+
+    def eject(self) -> None:
+        self.positions[self.ejected] = WITHDRAWN
+
+    def restore(self) -> None:
+        self.positions[self.ejected] = self.card["positions"][self.ejected]
+
+
+def pcm(k_in: float, k_out: float) -> float:
+    """Reactivity between two eigenvalues, pcm."""
+    return 1.0e5 * (1.0 / k_in - 1.0 / k_out)
+
+
+def final_power(core: Core, expected: float) -> dict:
+    """Power at which the ejected core is critical at fixed boron."""
+    p0, p1 = expected, 1.01 * expected
+    k0, k1 = core.coupled(p0).k_eff, core.coupled(p1).k_eff
+    for _ in range(20):
+        p0, k0, p1 = p1, k1, p1 - (k1 - 1.0) * (p1 - p0) / (k1 - k0)
+        k1 = core.coupled(p1).k_eff
+        if abs(k1 - 1.0) < 2.0e-7:
+            return {
+                "power": p1,
+                "k_eff": k1,
+                "doppler_C": core.thermal.mean_doppler(),
+                "centreline_C": core.thermal.peak_centreline(),
+            }
+    raise RuntimeError(f"the power search stopped at P={p1}, k={k1}")
+
+
+def eject_in_time(
+    core: Core, refine: float, update: bool, end: float = 5.0, burst: float = 0.2
+) -> dict:
+    """Follow the ejection from the critical state for ``end`` seconds.
+
+    Steps are ``5 ms / refine`` until ``burst`` seconds and
+    ``50 ms / refine`` afterwards.
+    """
+    core.restore()
+    core.write_library()
+    core.model = openndm.Model(core.geometry, core.library, core.settings)
+    initial = core.coupled()
+    if abs(initial.k_eff - 1.0) > 1.0e-6:
+        raise RuntimeError(f"the initial state is not critical: {initial.k_eff}")
+    rated = 2.0 * core.card["power"]
+    transient = core.model.start_coupled_transient(
+        core.thermal,
+        core.apply_state,
+        total_power=rated,
+        percent=0.5 * core.card["percent"],
+        theta=1.0,
+        max_step_iterations=20000,
+        step_tolerance=1.0e-9,
+        transient_nodal_update=update,
+        nodal_update_interval=20 if update else 1,
+    )
+    reference_power = core.card["power"]
+    start = core.card["positions"][core.ejected]
+    history = [
+        [0.0, core.card["percent"] / 100.0, core.thermal.mean_doppler(), 0]
+    ]
+    clock = time.perf_counter()
+    now = 0.0
+    for stop, base_step in ((burst, 0.005), (end, 0.05)):
+        begin = now
+        count = round((stop - begin) * refine / base_step)
+        for index in range(1, count + 1):
+            dt = (stop - begin) / count
+            now = begin + index * dt
+            travelled = min(now / EJECTION_TIME, 1.0)
+            core.positions[core.ejected] = start + (WITHDRAWN - start) * travelled
+            core.write_library()
+            step = transient.step(dt)
+            if not step.neutronics.converged:
+                raise RuntimeError(f"the step ending at {now} s did not converge")
+            history.append(
+                [
+                    now,
+                    step.power / reference_power,
+                    core.thermal.mean_doppler(),
+                    step.neutronics.iterations,
+                ]
+            )
+    peak = max(history, key=lambda row: row[1])
+    return {
+        "refine": refine,
+        "updated_coupling": update,
+        "peak_power": peak[1],
+        "peak_time_s": peak[0],
+        "end_power": history[-1][1],
+        "end_doppler_C": history[-1][2],
+        "iterations": int(sum(row[3] for row in history)),
+        "wall_s": time.perf_counter() - clock,
+        "history": history,
+    }
+
+
+def run_case(options: Options, args: argparse.Namespace) -> dict:
+    """Run everything the command line asked of one case."""
+    clock = time.perf_counter()
+    core = Core(options)
+    expected = reference.INITIAL_STEADY_STATE[options.case]
+    guess = expected["boron_ppm"] if args.boron is None else args.boron
+    search = core.search_boron(guess)
+    record = {
+        "options": vars(options),
+        "nodes": core.geometry.n_nodes,
+        "fuel_layers": core.fuel_layers,
+        "widths_cm": core.widths,
+        "boron_ppm": search.boron,
+        "k_eff": search.result.k_eff,
+        "f_q": search.result.f_q,
+        "doppler_C": core.thermal.mean_doppler(),
+        "centreline_C": core.thermal.peak_centreline(),
+        "threads": os.environ.get("OMP_NUM_THREADS"),
+        "reference": expected,
+    }
+    record["steady_wall_s"] = time.perf_counter() - clock
+    k_in = search.result.k_eff
+    if args.worth:
+        core.eject()
+        record["frozen_worth_pcm"] = pcm(k_in, core.frozen().k_eff)
+        core.write_library()
+        record["at_power_worth_pcm"] = pcm(k_in, core.coupled().k_eff)
+    if args.final:
+        core.eject()
+        core.write_library()
+        ending = reference.FINAL_STEADY_STATE[options.case]
+        record["final"] = {**final_power(core, ending["power"]), "reference": ending}
+    record["transients"] = []
+    for refine in args.refine if args.transient else ():
+        for update in {"frozen": [False], "updated": [True]}.get(
+            args.coupling, [False, True]
+        ):
+            record["transients"].append(
+                eject_in_time(core, refine, update, burst=args.burst)
+            )
+    record["picard_iterations"] = core.picard_iterations
+    record["wall_s"] = time.perf_counter() - clock
+    return record
+
+
+def summary(record: dict) -> str:
+    """One line per quantity, for the log."""
+    keys = ("boron_ppm", "f_q", "doppler_C", "centreline_C")
+    lines = [f"{record['options']}  layers {record['fuel_layers']}"]
+    lines.append("  ".join(f"{key} {record[key]:.4f}" for key in keys))
+    for key in ("frozen_worth_pcm", "at_power_worth_pcm"):
+        if key in record:
+            lines.append(f"{key} {record[key]:.3f}")
+    if "final" in record:
+        final = record["final"]
+        lines.append(f"final power {final['power']:.5f} {final['doppler_C']:.2f} C")
+    for t in record["transients"]:
+        lines.append(
+            f"refine {t['refine']} updated {t['updated_coupling']} "
+            f"peak {t['peak_power']:.5f} at {t['peak_time_s']:.4f} s, "
+            f"5 s {t['end_power']:.5f} {t['end_doppler_C']:.2f} C, "
+            f"{t['iterations']} iterations, {t['wall_s']:.0f} s"
+        )
+    lines.append(f"wall {record['wall_s']:.0f} s")
+    return "\n".join(lines)
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("case", choices=tuple(EJECTED_BANK))
+    parser.add_argument("--kernel", default="sanm")
+    parser.add_argument(
+        "--mesh", choices=("base", "graded", "inserted"), default="base"
+    )
+    parser.add_argument("--split", type=int, default=1)
+    parser.add_argument("--rings", type=int, default=10)
+    parser.add_argument("--film", type=float, default=steady.FILM_COEFFICIENT)
+    parser.add_argument("--channels", choices=("assembly", "node"), default="assembly")
+    parser.add_argument("--mix", choices=("D", "transport"), default="D")
+    parser.add_argument("--driver", action="store_true")
+    parser.add_argument("--fixed-coolant", action="store_true")
+    parser.add_argument("--dhat-limit", type=float, default=10.0)
+    parser.add_argument("--boron", type=float, help="first guess, ppm")
+    parser.add_argument("--worth", action="store_true")
+    parser.add_argument("--final", action="store_true")
+    parser.add_argument("--transient", action="store_true")
+    parser.add_argument("--refine", type=float, nargs="+", default=[1.0])
+    parser.add_argument("--burst", type=float, default=0.2)
+    parser.add_argument(
+        "--coupling", choices=("frozen", "updated", "both"), default="frozen"
+    )
+    parser.add_argument("--output", type=Path)
+    args = parser.parse_args()
+    names = Options.__dataclass_fields__
+    options = Options(**{name: getattr(args, name) for name in names})
+    record = run_case(options, args)
+    print(summary(record), flush=True)
+    if args.output:
+        args.output.parent.mkdir(parents=True, exist_ok=True)
+        args.output.write_text(json.dumps(record, indent=1) + "\n")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

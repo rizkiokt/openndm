@@ -1,0 +1,146 @@
+{
+ "threads": 1,
+ "processor": "",
+ "cases": {
+  "IAEA-3D, SANM, 2x2, 10 cm": {
+   "median_wall_s": 5.388633356000355,
+   "runs": [
+    {
+     "wall_s": 5.718405436000467,
+     "iterations": 230,
+     "peak_memory_MB": 57.25390625,
+     "load_before": 1.0263671875
+    },
+    {
+     "wall_s": 5.3870870800001285,
+     "iterations": 230,
+     "peak_memory_MB": 57.3828125,
+     "load_before": 1.203125
+    },
+    {
+     "wall_s": 5.403457930000513,
+     "iterations": 230,
+     "peak_memory_MB": 57.21484375,
+     "load_before": 1.2578125
+    },
+    {
+     "wall_s": 5.372225608000008,
+     "iterations": 230,
+     "peak_memory_MB": 57.1171875,
+     "load_before": 1.17626953125
+    },
+    {
+     "wall_s": 5.388633356000355,
+     "iterations": 230,
+     "peak_memory_MB": 56.98046875,
+     "load_before": 1.34326171875
+    }
+   ]
+  },
+  "LMW, 60 s at 0.25 s": {
+   "median_wall_s": 131.78000805299962,
+   "runs": [
+    {
+     "wall_s": 131.2946298400002,
+     "iterations": 369214,
+     "peak_memory_MB": 54.08984375,
+     "load_before": 1.19482421875
+    },
+    {
+     "wall_s": 131.85421582900017,
+     "iterations": 369214,
+     "peak_memory_MB": 54.3203125,
+     "load_before": 1.1689453125
+    },
+    {
+     "wall_s": 131.78000805299962,
+     "iterations": 369214,
+     "peak_memory_MB": 54.1796875,
+     "load_before": 1.29296875
+    },
+    {
+     "wall_s": 131.60796519699943,
+     "iterations": 369214,
+     "peak_memory_MB": 54.12890625,
+     "load_before": 1.10693359375
+    },
+    {
+     "wall_s": 132.21342337600072,
+     "iterations": 369214,
+     "peak_memory_MB": 53.98828125,
+     "load_before": 1.1875
+    }
+   ]
+  },
+  "NEACRP A2 boron search": {
+   "median_wall_s": 11.877132753999831,
+   "runs": [
+    {
+     "wall_s": 11.792192709999654,
+     "iterations": 58,
+     "peak_memory_MB": 59.05078125,
+     "load_before": 1.16455078125
+    },
+    {
+     "wall_s": 12.250794695000877,
+     "iterations": 58,
+     "peak_memory_MB": 59.3671875,
+     "load_before": 1.205078125
+    },
+    {
+     "wall_s": 11.8376634010001,
+     "iterations": 58,
+     "peak_memory_MB": 59.21875,
+     "load_before": 1.29541015625
+    },
+    {
+     "wall_s": 11.877132753999831,
+     "iterations": 58,
+     "peak_memory_MB": 59.4296875,
+     "load_before": 1.08251953125
+    },
+    {
+     "wall_s": 11.899931342000855,
+     "iterations": 58,
+     "peak_memory_MB": 58.9609375,
+     "load_before": 1.158203125
+    }
+   ]
+  },
+  "NEACRP A2 ejection, 5 s": {
+   "median_wall_s": 92.77588641300099,
+   "runs": [
+    {
+     "wall_s": 94.45481381699938,
+     "iterations": 53836,
+     "peak_memory_MB": 62.1015625,
+     "load_before": 1.22119140625
+    },
+    {
+     "wall_s": 92.70296001699899,
+     "iterations": 53836,
+     "peak_memory_MB": 61.984375,
+     "load_before": 1.2802734375
+    },
+    {
+     "wall_s": 92.77588641300099,
+     "iterations": 53836,
+     "peak_memory_MB": 62.046875,
+     "load_before": 1.19189453125
+    },
+    {
+     "wall_s": 92.65266167400114,
+     "iterations": 53836,
+     "peak_memory_MB": 62.25390625,
+     "load_before": 1.28564453125
+    },
+    {
+     "wall_s": 92.79745006600024,
+     "iterations": 53836,
+     "peak_memory_MB": 62.1875,
+     "load_before": 1.43994140625
+    }
+   ]
+  }
+ }
+}
