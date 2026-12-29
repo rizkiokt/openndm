@@ -57,6 +57,15 @@ _STEP_TEMPERATURE_TOLERANCE = 1.0e-9
 _MAX_STEP_ITERATIONS = 50
 """Property iterations allowed inside one step before it is refused."""
 
+_MAX_RING_ITERATIONS = 50
+"""Newton iterations allowed on one ring's inner temperature."""
+
+_GAUSS_ABSCISSAE = (-np.sqrt(0.6), 0.0, np.sqrt(0.6))
+"""Three-point Gauss-Legendre abscissae on ``[-1, 1]``."""
+
+_GAUSS_WEIGHTS = (5.0 / 9.0, 8.0 / 9.0, 5.0 / 9.0)
+"""Weights belonging to :data:`_GAUSS_ABSCISSAE`."""
+
 
 class PinState:
     """Temperatures through one pin at every node (FR-TH-2).
@@ -126,9 +135,10 @@ class PinConduction:
     The pellet is split into ``n_rings`` rings of equal thickness and the
     conduction equation is integrated exactly across each one, so a constant
     conductivity reproduces the analytic parabola at every ring boundary for
-    any ring count. A conductivity given as a callable is evaluated at the
-    outer boundary of each ring, which converges with the ring count rather
-    than being exact.
+    any ring count. A conductivity given as a callable enters as its integral
+    mean between the two boundary temperatures of each ring, so a steady
+    profile is independent of the ring count to the accuracy of a three-point
+    Gauss rule.
 
     Parameters
     ----------
@@ -272,6 +282,8 @@ class PinConduction:
         InputError
             If the two arrays are not one-dimensional and the same length, or
             if the linear heat rate is negative or not finite.
+        ConvergenceError
+            If a temperature-dependent fuel conductivity does not settle.
         """
         rate, bulk = _checked_rates(linear_heat_rate, coolant_temperature)
 
@@ -458,7 +470,9 @@ class PinConduction:
         n_boundaries = self.radii.size
         ring_capacity = self._ring_capacity(frozen)
         clad_capacity = self._clad_capacity(frozen)
-        fuel_k = self._fuel_conductivity(frozen[:, 1:n_boundaries])
+        fuel_k = self._mean_fuel_conductivity(
+            frozen[:, 1:n_boundaries], frozen[:, : n_boundaries - 1]
+        )
         clad_k = self._clad_conductivity(frozen[:, -1])
         areas = np.pi * np.diff(self.radii**2)
         inner_areas = np.pi * self.radii[:-1] ** 2
@@ -549,9 +563,42 @@ class PinConduction:
         profile[:, -1] = surface
         for ring in range(self.n_rings - 1, -1, -1):
             outer = profile[:, ring + 1]
-            step = generation * shells[ring] / (4.0 * self._fuel_conductivity(outer))
-            profile[:, ring] = outer + step
+            conducted = 0.25 * generation * shells[ring]
+            profile[:, ring] = self._inner_temperature(outer, conducted)
         return profile
+
+    def _mean_fuel_conductivity(
+        self, outer: np.ndarray, inner: np.ndarray
+    ) -> np.ndarray:
+        """Integral-mean pellet conductivity between two temperatures, W/(m K)."""
+        midpoint = 0.5 * (outer + inner)
+        half_span = 0.5 * (inner - outer)
+        return 0.5 * sum(
+            weight * self._fuel_conductivity(midpoint + abscissa * half_span)
+            for abscissa, weight in zip(_GAUSS_ABSCISSAE, _GAUSS_WEIGHTS, strict=True)
+        )
+
+    def _inner_temperature(
+        self, outer: np.ndarray, conducted: np.ndarray
+    ) -> np.ndarray:
+        """Temperature whose conductivity integral above ``outer`` is ``conducted``.
+
+        ``conducted`` is in W/m. Newton's method, the derivative of the
+        conductivity integral being the conductivity at its upper limit.
+        """
+        inner = outer + conducted / self._fuel_conductivity(outer)
+        for _ in range(_MAX_RING_ITERATIONS):
+            integral = (inner - outer) * self._mean_fuel_conductivity(outer, inner)
+            correction = (conducted - integral) / self._fuel_conductivity(inner)
+            inner = inner + correction
+            change = float(np.max(np.abs(correction), initial=0.0))
+            if change < _STEP_TEMPERATURE_TOLERANCE:
+                return inner
+        raise ConvergenceError(
+            "the pellet temperature did not settle against its conductivity",
+            _MAX_RING_ITERATIONS,
+            change,
+        )
 
     def _volume_average(self, profile: np.ndarray) -> np.ndarray:
         """Volume-average pellet temperature, K.

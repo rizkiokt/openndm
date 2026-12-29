@@ -172,18 +172,19 @@ def test_a_conductivity_correlation_may_be_injected_instead_of_a_constant():
     assert float(softer.surface[0]) == pytest.approx(float(hotter.surface[0]))
 
 
-def test_a_temperature_dependent_conductivity_converges_with_the_ring_count():
+@pytest.mark.parametrize("n_rings", [1, 2, 10, 80])
+def test_a_linear_conductivity_is_exact_at_any_ring_count(n_rings):
+    """The Gauss rule integrates a linear conductivity without error."""
+    slope = 1.0e-3
+
     def rising(temperature):
-        return FUEL_K * (1.0 + 1.0e-3 * (np.asarray(temperature) - COOLANT))
+        return FUEL_K * (1.0 + slope * (np.asarray(temperature) - COOLANT))
 
-    def centre(n_rings):
-        model = conduction(fuel_conductivity=rising, n_rings=n_rings)
-        return float(solved(model).centre[0])
-
-    reference = centre(8000)
-    coarse = abs(centre(25) - reference)
-    fine = abs(centre(50) - reference)
-    assert coarse / fine == pytest.approx(2.0, rel=0.05)
+    state = solved(conduction(fuel_conductivity=rising, n_rings=n_rings))
+    surface = float(state.surface[0]) - COOLANT
+    centre = float(state.centre[0]) - COOLANT
+    integral = FUEL_K * (centre - surface + 0.5 * slope * (centre**2 - surface**2))
+    assert integral == pytest.approx(RATE / (4.0 * np.pi), rel=1.0e-12)
 
 
 def test_a_whole_core_of_pins_solves_in_one_call():
@@ -638,14 +639,17 @@ def test_a_pin_driven_by_the_neacrp_correlations_runs_cooler_at_the_centre():
     assert float(real.centre[0]) > COOLANT
 
 
-def test_the_correlations_converge_with_the_ring_count():
-    def centre(n_rings):
-        model = conduction(
+@pytest.mark.parametrize("n_rings", [4, 10, 40])
+def test_the_neacrp_profile_matches_its_conductivity_integral(n_rings):
+    """The centre satisfies the analytic integral of the correlation."""
+
+    def integral(temperature):
+        return 1.05 * temperature + 2150.0 * np.log(temperature - 73.15)
+
+    state = solved(
+        conduction(
             fuel_conductivity=openndm.neacrp_fuel_conductivity, n_rings=n_rings
         )
-        return float(solved(model).centre[0])
-
-    reference = centre(4000)
-    coarse = abs(centre(25) - reference)
-    fine = abs(centre(50) - reference)
-    assert coarse / fine == pytest.approx(2.0, rel=0.1)
+    )
+    conducted = integral(float(state.centre[0])) - integral(float(state.surface[0]))
+    assert conducted == pytest.approx(RATE / (4.0 * np.pi), rel=1.0e-6)

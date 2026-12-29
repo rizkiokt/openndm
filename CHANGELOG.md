@@ -43,6 +43,20 @@ All notable changes to OpenNDM are recorded here. The format follows
   | IAEA-3D, SANM, 2×2, 10 cm layers | +44.2 pcm | +10.5 pcm |
 
   The 0.4.0 2D figures are against 1.02959, the new ones against 1.029585.
+- **Pellet temperatures no longer depend on the ring count.** `PinConduction`
+  took a temperature-dependent conductivity at each ring's outer boundary,
+  which is first order in `n_rings` and left the pellet too cold. It now uses
+  the integral mean over the ring, steady and transient. NEACRP with ten
+  rings, difference from the published values:
+
+  | | 0.4.0 | now |
+  |---|---|---|
+  | A2 critical boron | -0.8 ppm | -2.8 ppm |
+  | B2 critical boron | +2.1 ppm | +0.3 ppm |
+  | A2 mean Doppler | -1.2 K | +3.4 K |
+  | A2 peak centreline | -8 K | +44 K |
+
+  The closer 0.4.0 temperatures were a cancellation, not better agreement.
 - **SANM on very thin nodes.** The closed-form flux moments cancelled to two
   powers of `Sigma_r h^2 / D`, so the quadratic source moment was 0.2% off at
   1e-3 and had no correct digit at 1e-4. A power series now takes over below

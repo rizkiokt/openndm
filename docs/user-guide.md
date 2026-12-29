@@ -1068,9 +1068,9 @@ conduction = openndm.PinConduction(
 and have no consumer yet, since steady conduction reads no heat capacity. The
 fuel conductivity refuses temperatures at or below its pole at 73.15 K.
 
-A constant conductivity is exact at any ring count; a callable is evaluated at
-each ring's outer boundary, which is first order in `n_rings`, so mesh
-accordingly.
+The steady pellet profile does not depend on `n_rings`, whether the
+conductivity is a constant or a callable. The ring count sets the resolution
+of a transient.
 
 ### Boiling
 
