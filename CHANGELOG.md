@@ -13,6 +13,12 @@ All notable changes to OpenNDM are recorded here. The format follows
   `CoupledTransientStep` gains `peak_temperatures` and `mean_temperatures`,
   one entry per field the thermal solver names. Dynamic reactivity and
   writing the series to `statepoint.h5` are still missing.
+- **Nodal coupling updated inside a time step** (FR-KIN-2).
+  `Settings.transient_nodal_update` re-solves the two-node problems with the
+  time and delayed terms in them, instead of holding the static corrections.
+  Off by default, so existing results do not move.
+- `Model.coupling_coefficients` returns the finite difference and corrected
+  coupling of every surface, also after a solve that failed.
 - Tests for the IAEA fuel assembly count, for the 2D assembly powers against
   ANL-7416, and for refined-mesh eigenvalues to 2 pcm in 2D and 15 pcm in 3D.
 
@@ -51,6 +57,10 @@ All notable changes to OpenNDM are recorded here. The format follows
   | A2 peak centreline | -8 K | +44 K |
 
   The closer 0.4.0 temperatures were a cancellation, not better agreement.
+- **SANM on very thin nodes.** The closed-form flux moments cancelled to two
+  powers of `Sigma_r h^2 / D`, so the quadratic source moment was 0.2% off at
+  1e-3 and had no correct digit at 1e-4. A power series now takes over below
+  1. No benchmark moves: the IAEA and BIBLIS decks sit above that range.
 - `benchmarks/performance` takes the corrected map and is described as
   IAEA-derived. One of its shuffle swaps moved, because the old one would now
   put a reflector in the core.

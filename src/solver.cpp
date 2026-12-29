@@ -463,6 +463,62 @@ void Solver::time_derivative(const std::vector<double>& flux,
   }
 }
 
+void Solver::transient_nodal_update(const Kernel& kernel,
+    const std::vector<double>& emission, const std::vector<double>& known,
+    const Settings& settings)
+{
+  const int n = geom_.n_nodes();
+  const int G = xs_.n_groups();
+  std::vector<double> fission;
+  cmfd_.fission_source(flux_, fission);
+  std::vector<double> net(static_cast<std::size_t>(n) * G);
+  for (int i = 0; i < n; ++i) {
+    const std::size_t base = static_cast<std::size_t>(i) * G;
+    const double volume = geom_.nodes()[static_cast<std::size_t>(i)].volume;
+    const double production = fission[static_cast<std::size_t>(i)] / k_static_;
+    for (int g = 0; g < G; ++g) {
+      net[base + g] =
+          (known[base + g] - cmfd_.time_removal(i, g) * flux_[base + g] +
+              (emission[base + g] - cmfd_.chi(i, g)) * production) /
+          volume;
+    }
+  }
+  cmfd_.nodal_update(kernel, flux_, k_static_, settings, &net);
+}
+
+void Solver::evaluate_derivative(std::vector<double>& delayed_source)
+{
+  cmfd_.set_time_removal(0.0);
+  cmfd_.set_transient_chi({});
+  cmfd_.set_transient_source({});
+  cmfd_.assemble(0.0);
+  precursors_->delayed_source(xs_.delayed(), xs_.n_groups(), delayed_source);
+  time_derivative(flux_, fission_norm_, delayed_source, derivative_);
+}
+
+void Solver::refresh_explicit_half(
+    const Kernel& kernel, const Settings& settings)
+{
+  constexpr int kPasses = 2;
+  const int n = geom_.n_nodes();
+  const int G = xs_.n_groups();
+  const double prompt_share = 1.0 - xs_.delayed().beta_total();
+  std::vector<double> delayed_source;
+  std::vector<double> emission(static_cast<std::size_t>(n) * G);
+  std::vector<double> known(emission.size());
+  for (int pass = 0; pass < kPasses; ++pass) {
+    evaluate_derivative(delayed_source);
+    for (int i = 0; i < n; ++i) {
+      const std::size_t base = static_cast<std::size_t>(i) * G;
+      for (int g = 0; g < G; ++g) {
+        emission[base + g] = chi_prompt(i, g) * prompt_share;
+        known[base + g] = delayed_source[base + g] - derivative_[base + g];
+      }
+    }
+    transient_nodal_update(kernel, emission, known, settings);
+  }
+}
+
 void Solver::start_transient(const Settings& settings)
 {
   const int n = geom_.n_nodes();
@@ -539,14 +595,14 @@ TransientRecord Solver::step(double dt, const Settings& settings)
   cmfd_.refresh_cross_sections();
   cmfd_.refresh_coupling();
 
+  const auto kernel = Kernel::create(settings.kernel);
+  const bool update_nodal =
+      settings.transient_nodal_update && !kernel->is_finite_difference();
+
   if (theta < 1.0) {
-    cmfd_.set_time_removal(0.0);
-    cmfd_.set_transient_chi({});
-    cmfd_.set_transient_source({});
-    cmfd_.assemble(0.0);
+    if (update_nodal) refresh_explicit_half(*kernel, settings);
     std::vector<double> previous_delayed;
-    precursors_->delayed_source(delayed, G, previous_delayed);
-    time_derivative(flux_, fission_norm_, previous_delayed, derivative_);
+    evaluate_derivative(previous_delayed);
   }
 
   cmfd_.set_time_removal(theta * dt);
@@ -596,6 +652,12 @@ TransientRecord Solver::step(double dt, const Settings& settings)
   record.dt = dt;
 
   for (int iter = 1; iter <= settings.max_step_iterations; ++iter) {
+    const bool updates_now =
+        update_nodal && (iter - 1) % settings.nodal_update_interval == 0;
+    if (updates_now) {
+      transient_nodal_update(*kernel, chi_eff, known, settings);
+      cmfd_.assemble(0.0);
+    }
     cmfd_.fission_source(flux_, source);
     record.inner_iterations +=
         cmfd_.solve_groups(source, k_static_, 0.0, flux_, settings);
@@ -608,7 +670,9 @@ TransientRecord Solver::step(double dt, const Settings& settings)
     }
     previous = flux_;
     record.iterations = iter;
-    if (scale > 0.0 && change / scale < settings.step_tolerance) {
+    const bool settled =
+        scale > 0.0 && change / scale < settings.step_tolerance;
+    if (settled && (updates_now || !update_nodal)) {
       record.converged = true;
       break;
     }

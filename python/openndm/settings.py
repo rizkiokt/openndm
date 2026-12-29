@@ -81,6 +81,10 @@ class Settings:
     theta : float, optional
         Time integration weighting (FR-KIN-2): 1 is fully implicit, 0.5 is
         Crank-Nicolson. Default 1.
+    transient_nodal_update : bool, optional
+        Re-solve the two-node problems inside every time step, with the time
+        and delayed terms in them, instead of holding the coupling corrections
+        the static solve left. Default False.
     max_step_iterations : int, optional
         Iterations within one time step, over the implicit fission source.
         Default 50.

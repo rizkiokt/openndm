@@ -1024,6 +1024,19 @@ class Model:
         """
         return self._solver.surface_currents()
 
+    def coupling_coefficients(self) -> tuple[np.ndarray, np.ndarray]:
+        """Finite difference and corrected coupling of every surface.
+
+        The ratio of the second to the first is what ``Settings.dhat_limit``
+        bounds. Available after a solve that failed to converge.
+
+        Returns
+        -------
+        dtilde, dhat : ndarray, shape (n_surfaces, n_groups)
+            Current per unit flux, dimensionless. Copies.
+        """
+        return self._solver.coupling_coefficients()
+
     def neutron_balance(self) -> np.ndarray:
         r"""Residual of the node balance, shape ``(n_nodes, n_groups)``.
 

@@ -222,26 +222,25 @@ equation becomes
 
 $$ -\phi'' + \kappa^2 \phi = S(\xi) $$
 
-The particular solution is polynomial, because the basis closes under a second
-derivative ($P_2'' = 12$, $P_1'' = 0$):
+Write $P_1 = 2\xi$, $P_2 = 6\xi^2 - \tfrac{1}{2}$, and let
+$\overline{\cosh}$ be the node average of $\cosh(\kappa\xi)$. The general
+solution with node average $\bar\phi$ is
 
-$$ b_2 = \frac{s_2}{\kappa^2}, \qquad
-   b_1 = \frac{s_1}{\kappa^2}, \qquad
-   b_0 = \frac{s_0 + 12 b_2}{\kappa^2} $$
+$$ \phi = \bar\phi\,E + A\,O + s_0 G_0 + s_1 G_1 + s_2 G_2 $$
 
-The homogeneous solution uses the analytic pair. For $\kappa^2 > 0$ that is
-$\sinh(\kappa\xi)$ and $\cosh(\kappa\xi)$; for $\kappa^2 < 0$,
-$\sin(\omega\xi)$ and $\cos(\omega\xi)$ with $\omega = \sqrt{-\kappa^2}$. So
+$$ E = \frac{\cosh(\kappa\xi)}{\overline{\cosh}}, \qquad
+   O = \frac{\sinh(\kappa\xi)}{\kappa}, \qquad
+   G_0 = \frac{1 - E}{\kappa^2}, \qquad
+   G_1 = \frac{P_1 - 2\,O}{\kappa^2}, \qquad
+   G_2 = \frac{P_2 + 12\,G_0}{\kappa^2} $$
 
-$$ \phi(\xi) = A\,\text{odd}(\xi) + C\,\text{even}(\xi)
-   + b_0 + b_1 P_1 + b_2 P_2 $$
+$E$ and $O$ solve the homogeneous equation and each $G_i$ solves it with
+source $P_i$ ($P_0 = 1$, $P_2'' = 12$). $E$ averages to one and the others to
+zero, so the node-average constraint is already met. For $\kappa^2 < 0$, a
+strongly multiplying group, the hyperbolic functions become $\cos$ and $\sin$
+of $\sqrt{-\kappa^2}\,\xi$.
 
-$\text{odd}$ integrates to zero over the node, so the node-average constraint
-$\int\phi\,d\xi = \bar\phi$ fixes the even coefficient outright:
-
-$$ C = \frac{\bar\phi - b_0}{\int \text{even}\,d\xi} $$
-
-leaving exactly **one free coefficient per node**. A two-node problem
+That leaves exactly **one free coefficient per node**. A two-node problem
 therefore has two unknowns, $A_\text{lo}$ and $A_\text{hi}$, closed by
 factor-weighted flux continuity and current continuity at the interface:
 
@@ -256,28 +255,24 @@ solution already knows.
 
 The source $Q$ needs the *shapes* of the other groups, so the two-node problem
 sweeps Gauss-Seidel over groups, projecting each group's current expansion
-onto $\{P_0, P_1, P_2\}$ in closed form. The moments of the analytic functions
-are, with $x = |\kappa|$, $\text{sh} = \sinh(x/2)$, $\text{ch} = \cosh(x/2)$:
+onto $\{P_0, P_1, P_2\}$ in closed form. With $s = \sinh(\kappa/2)/\kappa$ and
+$c = \cosh(\kappa/2)$:
 
 $$ \begin{aligned}
-   \int \cosh(x\xi)\,d\xi     &= \frac{2}{x}\,\text{sh} \\
-   \int \sinh(x\xi)\,P_1\,d\xi &= \frac{2}{x}\,\text{ch} - \frac{4}{x^2}\,\text{sh} \\
-   \int \cosh(x\xi)\,P_2\,d\xi &= \frac{2}{x}\,\text{sh} - \frac{12}{x^2}\,\text{ch}
-                                  + \frac{24}{x^3}\,\text{sh}
+   \int O\,P_1\,d\xi   &= \frac{2(c - 2s)}{\kappa^2}, &
+   \int E\,P_2\,d\xi   &= 1 - \frac{6(c - 2s)}{\kappa^2 s}, \\
+   \int G_1 P_1\,d\xi  &= \frac{1}{\kappa^2}
+                          \left(\frac{1}{3} - 2\int O\,P_1\,d\xi\right), &
+   \int G_0 P_2\,d\xi  &= -\frac{1}{\kappa^2}\int E\,P_2\,d\xi, \\
+   \int G_2 P_2\,d\xi  &= \frac{1}{\kappa^2}
+                          \left(\frac{1}{5} + 12\int G_0 P_2\,d\xi\right)
    \end{aligned} $$
 
-and on the trigonometric branch, with $\text{sn} = \sin(x/2)$,
-$\text{cs} = \cos(x/2)$:
-
-$$ \begin{aligned}
-   \int \cos(x\xi)\,d\xi     &= \frac{2}{x}\,\text{sn} \\
-   \int \sin(x\xi)\,P_1\,d\xi &= \frac{4}{x^2}\,\text{sn} - \frac{2}{x}\,\text{cs} \\
-   \int \cos(x\xi)\,P_2\,d\xi &= \frac{2}{x}\,\text{sn} + \frac{12}{x^2}\,\text{cs}
-                                 - \frac{24}{x^3}\,\text{sn}
-   \end{aligned} $$
-
-$|\kappa^2|$ is floored at $10^{-8}$ so the basis stays conditioned in the
-physically irrelevant limit of vanishing removal.
+All five functions are finite at $\kappa^2 = 0$, but these closed forms cancel
+to two powers of $\kappa^2$ there. For $|\kappa^2| < 1$ the face values and
+moments are summed from their power series in $\kappa^2$ instead, twelve terms,
+which reach round-off. $\kappa^2 = \Sigma_r h^2/D$ falls with the square of the
+node width, so thin nodes are where this matters.
 
 ### 3.5 NEM
 
@@ -326,16 +321,15 @@ it. The node-average constraint and the boundary condition of §2.4 between
 them determine the within-node shape, and the current that shape produces at
 the face is what the nonlinear update matches.
 
-For SANM the node average fixes $C$ and the boundary condition fixes $A$, the
-only coefficient left. Writing the face at $\xi = s/2$, with $s = +1$ for a
+For SANM the boundary condition fixes $A$, the only free coefficient. Writing the face at $\xi = s/2$, with $s = +1$ for a
 high face and $-1$ for a low one, $J_\text{out} = \gamma f \phi(s/2)$ gives
 
 $$ A = -s\,\frac{\gamma f K_\phi + s\,(D/h)\,K_{\phi'}}
-               {(D/h)\,\text{odd}'(\tfrac{1}{2}) + \gamma f\,\text{odd}(\tfrac{1}{2})} $$
+               {(D/h)\,O'(\tfrac{1}{2}) + \gamma f\,O(\tfrac{1}{2})} $$
 
 where $K_\phi$ and $K_{\phi'}$ are the parts of the face flux and its
 derivative that do not involve $A$. In the zero-flux limit the condition
-degenerates to $\phi(s/2) = 0$ and $A = -s K_\phi / \text{odd}(\tfrac{1}{2})$,
+degenerates to $\phi(s/2) = 0$ and $A = -s K_\phi / O(\tfrac{1}{2})$,
 with $D$ dropping out.
 
 For NEM the two free coefficients $a_3, a_4$ need two equations: the boundary
@@ -718,16 +712,36 @@ $$ \chi^p_g = \frac{\chi_g - \sum_d \beta_d \chi^d_g}{1 - \beta} $$
 so that $\chi^p(1-\beta) + \sum_d \beta_d \chi^d = \chi$ exactly and the
 null transient closes.
 
-### 10.3 What is not done
+### 10.3 The coupling correction inside a step
 
-The nonlinear nodal coupling coefficients are **not** re-converged inside a
-step: $\widehat{D}$ is held at the value the static solve left. For FDM there
-is nothing to freeze; for the nodal kernels it is an approximation that grows
-with how far the flux shape moves from the static one. Making it consistent
-means carrying the time and delayed terms into the two-node problem of §3. Adaptive time stepping (FR-KIN-3) and the exponential
+By default $\widehat{D}$ is held at the value the static solve left. FDM has
+nothing to hold; for the nodal kernels the error grows with how far the flux
+shape moves from the static one.
+
+`Settings.transient_nodal_update` solves the two-node problems of §3 inside
+the step instead. They are the static ones at the initial eigenvalue $k_0$
+with an external source, the density of everything the transient adds:
+
+$$ q_{i,g} = \frac{1}{V_i}\left[ S_{i,g} - T_{i,g}\,\phi_{i,g}
+   + \left(\chi^\text{eff}_g - \chi_g\right)\frac{F_i}{k_0} \right] $$
+
+$S$ is the part of the step's source known from the previous step, $T$ the
+time removal, $\chi^\text{eff}$ the spectrum of §10.1 and $F$ the fission
+production. The node balance is then the one the coarse mesh solves, and $q$
+vanishes at steady state, so a null transient stays null. For $\theta < 1$
+the correction is also brought onto the new cross sections before the
+explicit half is evaluated.
+
+$\widehat{D}$ is updated every `nodal_update_interval` iterations, and a step
+is accepted only on an iteration that updated it. The interval does not move
+the answer; 20 is several times faster than 1.
+
+### 10.4 What is not done
+
+Adaptive time stepping (FR-KIN-3) and the exponential
 transformation (FR-KIN-2) are not implemented.
 
-## 10.4 Square-root temperature feedback
+## 10a. Square-root temperature feedback
 
 Doppler broadening of a capture resonance widens it as the square root of the
 fuel temperature, so the resonance-integral change follows
@@ -789,7 +803,7 @@ under refinement.
 The cost is quantified in `benchmarks/README.md`: on LMW the mesh is
 converged to 0.06% at the peak while the deck's own time step is about 3%
 away from the extrapolated answer. This is the argument for the exponential
-transformation of §10.3 — factoring the fast exponential out of the flux is
+transformation of §10.4 — factoring the fast exponential out of the flux is
 what lets a large step stay accurate, and it is the piece that would move
 this table.
 
