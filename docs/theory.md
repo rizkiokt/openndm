@@ -952,18 +952,19 @@ The pellet is split into $N$ rings of equal thickness,
 $r_0 = 0 < r_1 < \dots < r_N = R$, and carries a uniform volumetric source
 $q''' = q' / (\pi R^2)$. Conduction across one ring integrates exactly,
 
-$$ T_i = T_{i+1} + \frac{q'''\,(r_{i+1}^2 - r_i^2)}{4\,k_f(T_{i+1})} $$
+$$ \int_{T_{i+1}}^{T_i} k_f(T)\,dT = \frac{q'''\,(r_{i+1}^2 - r_i^2)}{4} $$
 
 which is the ring relation of §13 in its steady limit: nothing is stored, and
 with a ring source of $q'''$ the logarithmic term of that relation vanishes.
 At constant conductivity it reproduces the analytic parabola
 $T(r) = T_N + q'''(R^2 - r^2)/4k_f$ at every ring boundary for any ring count.
 
-Each resistance is evaluated at the temperature already known on its outer
-side, so the steady march is explicit and needs no iteration. The price is
-that a conductivity given as a function of temperature is evaluated at ring
-boundaries rather than ring averages, and converges with the ring count
-instead of being exact.
+The integral is taken with a three-point Gauss rule, exact for a conductivity
+of degree five in temperature, and Newton's method finds $T_i$; the derivative
+is $k_f(T_i)$. The steady profile then does not depend on the ring count.
+Evaluating $k_f$ at $T_{i+1}$ instead, as 0.4.0 did, is first order in the
+ring count and biased low, because the conductivity of UO2 falls with
+temperature. The cladding conductivity is still taken at the outer surface.
 
 The volume-average pellet temperature integrates on $r^2$, the pellet volume
 element being proportional to $\mathrm{d}(r^2)$:
@@ -1071,8 +1072,9 @@ $$ Q_c = Q_N - \rho_c c_{p,c} A_c \frac{\bar T_c - \bar T_c^{\,n}}{\Delta t} $$
 and the cladding drop uses the mean of the heat entering and leaving it,
 $(Q_N + Q_c)\ln(r_{co}/r_{ci}) / (4\pi k_c)$. The film carries $Q_c$.
 
-Conductivities are evaluated at each ring's outer boundary, as in the steady
-model, and heat capacities at the ring mean. Both are iterated with the
+The pellet conductivity is the integral mean over each ring, as in the steady
+model, the cladding conductivity is taken at its outer surface, and heat
+capacities at the ring mean. All are iterated with the
 temperatures until the change falls below $10^{-9}$ K. At constant properties
 the step conserves the discrete stored energy
 $\sum_i \rho_f c_{p,f} \pi(r_{i+1}^2 - r_i^2)\bar T_i + \rho_c c_{p,c} A_c \bar T_c$

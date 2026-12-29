@@ -112,7 +112,7 @@ Picard iteration.
 | `ChannelModel`, single phase, and `two_phase=True` homogeneous equilibrium | **done** |
 | `PinConduction` and the effective Doppler temperature | **done** |
 | `Model.solve_coupled`, and `search_boron(evaluate_state=...)` against a coupled state | **done** |
-| NEACRP A1–C2 initial steady states against NEA/NSC/DOC(93)25 | **done** — boron within 3.5 ppm cold, 2.1 ppm hot |
+| NEACRP A1–C2 initial steady states against NEA/NSC/DOC(93)25 | **done** — boron within 3.5 ppm cold, 2.8 ppm hot |
 
 Still open in this phase: IF97 region 3, cross-flow and a momentum equation,
 a shipped film or slip correlation, and a time-dependent conduction model.

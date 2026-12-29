@@ -187,7 +187,7 @@ have caught, two of which fail silently — see
 | IAEA-2D PWR | published `k_eff = 1.029585` | NEM **+0.2**, SANM **+6.0 pcm** at 2×2 nodes per assembly; assembly powers within 0.05% at 4×4 |
 | IAEA-3D PWR | published `k_eff = 1.02903` | NEM **+2.6**, SANM **+10.5 pcm** at 2×2 nodes per assembly, 10 cm layers |
 | BIBLIS-2D PWR | published `k_eff = 1.02511` | SANM **−1.4 pcm** at one node per assembly |
-| NEACRP rod ejection, initial states | published critical boron | within **3.5 ppm** cold, **2.1 ppm** coupled at full power |
+| NEACRP rod ejection, initial states | published critical boron | within **3.5 ppm** cold, **2.8 ppm** coupled at full power |
 | LMW transient | none in the specification | reported, not compared |
 
 All four static decks meet the specification's 100 pcm acceptance

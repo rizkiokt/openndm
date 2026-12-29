@@ -10,7 +10,7 @@ own directory.
 | `iaea3d/` | 2-group PWR, quarter core, 3D | Published `k_eff = 1.02903` | NEM +2.6, SANM +10.5 pcm at 2×2 nodes per assembly, 10 cm layers | **Verified** |
 | `biblis2d/` | 2-group PWR, quarter core, 2D, 8 compositions | Published `k_eff = 1.02511` | SANM −1.4 pcm at one node per assembly | **Verified** |
 | `lmw/` | 2-group PWR rod transient, 3D | None in the specification | Power history, converged in mesh, not in time step | **Reported, not compared** |
-| `neacrp/` | 2-group PWR rod ejection, 3D, 11 compositions, coupled | Published critical boron, NEA/NSC/DOC(93)25 Table 3.1 | Boron within **3.5 ppm** cold and **2.1 ppm** coupled; Doppler within **1.2 K** | **Verified on boron and temperature; peaking open** |
+| `neacrp/` | 2-group PWR rod ejection, 3D, 11 compositions, coupled | Published critical boron, NEA/NSC/DOC(93)25 Table 3.1 | Boron within **3.5 ppm** cold and **2.8 ppm** coupled; Doppler within **3.4 K** | **Verified on boron and temperature; peaking open** |
 
 The specification's acceptance criterion is 100 pcm on `k_eff` for a static
 benchmark with a published solution. All four static decks meet it, though
@@ -427,12 +427,12 @@ state rather than an isolated solve. These are what exercise the coupling.
 ```
 case   critical boron, ppm     F_xy          T_Doppler, C    T_centre peak, C
        OpenNDM  reference       OpenNDM  ref   OpenNDM  ref     OpenNDM  ref
-A2      1159.8     1160.6  -0.8   1.207 1.198    544.9 546.1     1663.5 1671.9
-B2      1191.5     1189.4  +2.1   1.194 1.170    542.5 543.7     1560.6 1576.6
-C2      1159.8     1160.6  -0.8   1.207 1.198    544.9 546.1     1663.5 1671.9
+A2      1157.8     1160.6  -2.8   1.206 1.198    549.5 546.1     1715.6 1671.9
+B2      1189.7     1189.4  +0.3   1.194 1.170    547.0 543.7     1607.7 1576.6
+C2      1157.8     1160.6  -2.8   1.206 1.198    549.5 546.1     1715.6 1671.9
 ```
 
-**Boron within 2.1 ppm and the core-average Doppler temperature within 1.2 K**
+**Boron within 2.8 ppm and the core-average Doppler temperature within 3.4 K**
 on every case. The coupled cases are closer than the cold ones, which is the
 right way round: at hot zero power the boron carries the whole reactivity
 balance alone, while at full power the temperature feedback the deck models
@@ -466,12 +466,13 @@ and it is what let the iteration survive the excursion.
 
 ### What is still open
 
-**F_Q is 2.5 to 3.8 percent high** at full power and 6.9 to 9.7 percent cold,
+**F_Q is 2.2 to 3.4 percent high** at full power and 6.9 to 9.7 percent cold,
 and the definition is not settled -- see the section above.
 
-**The peak centreline temperature is 8 to 16 K low.** It was 47 to 83 K high
-until #98, which handed the channel model a power shape weighted by volume
-twice. The film coefficient, 3.0e4 W/(m^2 K), is the one input the
+**The peak centreline temperature is 31 to 44 K high.** It was 8 to 16 K low
+while the pellet conductivity was taken at each ring's outer boundary. Ten
+rings then made the hottest pellet about 50 K too cold, which hid the
+difference. The film coefficient, 3.0e4 W/(m^2 K), is the one input the
 specification does not give, and it has not been adjusted to improve any of
 these numbers.
 
