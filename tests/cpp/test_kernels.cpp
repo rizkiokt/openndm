@@ -74,52 +74,115 @@ TEST_CASE("a flat leakage produces a flat fit", "[kernel]")
   REQUIRE(fit[1] == Approx(0.0).margin(1e-14));
 }
 
-TEST_CASE("the analytic basis agrees with direct quadrature", "[kernel]")
-{
-  SECTION("hyperbolic branch")
+namespace {
+
+//! Quadrature reference for the basis, from the defining functions.
+struct BasisReference {
+  double k2;
+  double average;
+
+  explicit BasisReference(double k2_in)
+      : k2(k2_in),
+        average(1.0)
   {
-    const double k2 = 6.0;
-    const auto basis = AnalyticBasis::make(k2);
-    const double k = std::sqrt(k2);
-    REQUIRE(basis.hyperbolic);
-    REQUIRE(basis.even_avg ==
-            Approx(node_average([k](double x) { return std::cosh(k * x); })));
-    REQUIRE(basis.odd_m1 == Approx(node_average([k](double x) {
-      return std::sinh(k * x) * 2.0 * x;
-    })));
-    REQUIRE(basis.even_m2 == Approx(node_average([k](double x) {
-      return std::cosh(k * x) * (6.0 * x * x - 0.5);
-    })));
-    REQUIRE(basis.odd_face == Approx(std::sinh(0.5 * k)));
-    REQUIRE(basis.odd_dface == Approx(k * std::cosh(0.5 * k)));
+    average = node_average([this](double x) { return cosine(x); });
   }
 
-  SECTION("trigonometric branch, reached when in-group fission exceeds removal")
+  double cosine(double x) const
   {
-    const double k2 = -3.0;
+    const double k = std::sqrt(std::abs(k2));
+    return k2 > 0.0 ? std::cosh(k * x) : std::cos(k * x);
+  }
+  double odd(double x) const
+  {
+    const double k = std::sqrt(std::abs(k2));
+    return (k2 > 0.0 ? std::sinh(k * x) : std::sin(k * x)) / k;
+  }
+  double even(double x) const { return cosine(x) / average; }
+  double flat(double x) const { return (1.0 - even(x)) / k2; }
+  double linear(double x) const { return (2.0 * x - 2.0 * odd(x)) / k2; }
+  double quadratic(double x) const
+  {
+    return (6.0 * x * x - 0.5 + 12.0 * flat(x)) / k2;
+  }
+};
+
+double p1(double x)
+{
+  return 2.0 * x;
+}
+
+double p2(double x)
+{
+  return 6.0 * x * x - 0.5;
+}
+
+}
+
+TEST_CASE("the analytic basis agrees with direct quadrature", "[kernel]")
+{
+  for (const double k2 : {6.0, 0.7, -0.7, -3.0}) {
+    CAPTURE(k2);
     const auto basis = AnalyticBasis::make(k2);
-    const double w = std::sqrt(-k2);
-    REQUIRE_FALSE(basis.hyperbolic);
-    REQUIRE(basis.even_avg ==
-            Approx(node_average([w](double x) { return std::cos(w * x); })));
-    REQUIRE(basis.odd_m1 == Approx(node_average([w](double x) {
-      return std::sin(w * x) * 2.0 * x;
+    const BasisReference ref(k2);
+    REQUIRE(basis.odd_face == Approx(ref.odd(0.5)));
+    REQUIRE(basis.even_face == Approx(ref.even(0.5)));
+    REQUIRE(basis.flat_face == Approx(ref.flat(0.5)));
+    REQUIRE(basis.linear_face == Approx(ref.linear(0.5)));
+    REQUIRE(basis.quad_face == Approx(ref.quadratic(0.5)));
+    REQUIRE(basis.odd_m1 ==
+            Approx(node_average([&](double x) { return ref.odd(x) * p1(x); })));
+    REQUIRE(basis.even_m2 == Approx(node_average([&](double x) {
+      return ref.even(x) * p2(x);
     })));
-    REQUIRE(basis.even_m2 == Approx(node_average([w](double x) {
-      return std::cos(w * x) * (6.0 * x * x - 0.5);
+    REQUIRE(basis.flat_m2 == Approx(node_average([&](double x) {
+      return ref.flat(x) * p2(x);
     })));
-    REQUIRE(basis.odd_face == Approx(std::sin(0.5 * w)));
-    REQUIRE(basis.even_dface == Approx(-w * std::sin(0.5 * w)));
+    REQUIRE(basis.linear_m1 == Approx(node_average([&](double x) {
+      return ref.linear(x) * p1(x);
+    })));
+    REQUIRE(basis.quad_m2 == Approx(node_average([&](double x) {
+      return ref.quadratic(x) * p2(x);
+    })));
   }
 }
 
-TEST_CASE("the analytic basis stays finite as kappa vanishes", "[kernel]")
+TEST_CASE("the series and the closed forms agree where they meet", "[kernel]")
 {
-  const auto basis = AnalyticBasis::make(0.0);
-  REQUIRE(std::isfinite(basis.even_avg));
-  REQUIRE(std::isfinite(basis.odd_m1));
-  REQUIRE(std::isfinite(basis.even_m2));
-  REQUIRE(basis.even_avg == Approx(1.0).epsilon(1e-6));
+  for (const double k2 : {1.0, -1.0}) {
+    CAPTURE(k2);
+    const auto a = AnalyticBasis::from_series(k2);
+    const auto b = AnalyticBasis::from_functions(k2);
+    REQUIRE(a.odd_face == Approx(b.odd_face).epsilon(1e-12));
+    REQUIRE(a.odd_dface == Approx(b.odd_dface).epsilon(1e-12));
+    REQUIRE(a.odd_m1 == Approx(b.odd_m1).epsilon(1e-12));
+    REQUIRE(a.even_face == Approx(b.even_face).epsilon(1e-12));
+    REQUIRE(a.even_m2 == Approx(b.even_m2).epsilon(1e-12));
+    REQUIRE(a.flat_face == Approx(b.flat_face).epsilon(1e-12));
+    REQUIRE(a.flat_m2 == Approx(b.flat_m2).epsilon(1e-12));
+    REQUIRE(a.linear_face == Approx(b.linear_face).epsilon(1e-12));
+    REQUIRE(a.linear_dface == Approx(b.linear_dface).epsilon(1e-12));
+    REQUIRE(a.linear_m1 == Approx(b.linear_m1).epsilon(1e-11));
+    REQUIRE(a.quad_face == Approx(b.quad_face).epsilon(1e-11));
+    REQUIRE(a.quad_m2 == Approx(b.quad_m2).epsilon(1e-10));
+  }
+}
+
+TEST_CASE(
+    "the analytic basis keeps its precision as kappa vanishes", "[kernel]")
+{
+  for (const double k2 : {0.0, 1e-12, 1e-8, 1e-4, -1e-8, -1e-4}) {
+    CAPTURE(k2);
+    const auto basis = AnalyticBasis::make(k2);
+    REQUIRE(basis.flat_face == Approx(-1.0 / 12.0 + k2 / 720.0).epsilon(1e-9));
+    REQUIRE(basis.flat_m2 == Approx(-1.0 / 60.0 + k2 / 2520.0).epsilon(1e-9));
+    REQUIRE(
+        basis.linear_face == Approx(-1.0 / 24.0 - k2 / 1920.0).epsilon(1e-9));
+    REQUIRE(
+        basis.linear_m1 == Approx(-1.0 / 120.0 - k2 / 13440.0).epsilon(1e-9));
+    REQUIRE(basis.quad_face == Approx(1.0 / 60.0).epsilon(1e-5));
+    REQUIRE(basis.quad_m2 == Approx(1.0 / 210.0).epsilon(1e-5));
+  }
 }
 
 TEST_CASE(
