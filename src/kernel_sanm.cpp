@@ -24,39 +24,44 @@ constexpr int kAHi = 1;
 
 //! Expansion of one node/group flux on the SANM basis.
 //!
-//! \f[
-//!   \phi(\xi) = A\,\mathrm{odd}(\xi) + C\,\mathrm{even}(\xi)
-//!             + b_0 + b_1 P_1(\xi) + b_2 P_2(\xi)
-//! \f]
-//! with \f$C\f$ fixed by the node-average constraint, leaving the odd
-//! coefficient \f$A\f$ as the only free parameter per node.
+//! The node average is built into the basis, which leaves the odd
+//! coefficient \c A as the only free parameter per node. \c s0, \c s1 and
+//! \c s2 are the source moments scaled by \f$h^2/D\f$.
 struct NodeExpansion {
   detail::AnalyticBasis basis;
   double phibar = 0.0;
   double A = 0.0;
-  double C = 0.0;
-  double b0 = 0.0, b1 = 0.0, b2 = 0.0;
+  double s0 = 0.0, s1 = 0.0, s2 = 0.0;
   double D_over_h = 0.0;
 
   //! Projection of the flux onto P1, used as the source moment for the other
   //! groups in the next Gauss-Seidel pass.
-  double moment1() const { return 3.0 * (A * basis.odd_m1) + b1; }
-  double moment2() const { return 5.0 * (C * basis.even_m2) + b2; }
-
-  //! Set the even coefficient from the node-average constraint, which fixes
-  //! it outright and leaves \c A as the only free coefficient.
-  void apply_average_constraint() { C = (phibar - b0) / basis.even_avg; }
-
-  double face_flux(double sign) const
+  double moment1() const
   {
-    return sign * A * basis.odd_face + C * basis.even_face + b0 + sign * b1 +
-           b2;
+    return 3.0 * (A * basis.odd_m1 + s1 * basis.linear_m1);
+  }
+  double moment2() const
+  {
+    return 5.0 *
+           (phibar * basis.even_m2 + s0 * basis.flat_m2 + s2 * basis.quad_m2);
+  }
+
+  //! Flux at xi = sign/2 with \c A set to zero.
+  double known_face_flux(double sign) const
+  {
+    return phibar * basis.even_face + s0 * basis.flat_face +
+           sign * s1 * basis.linear_face + s2 * basis.quad_face;
+  }
+  //! d(phi)/d(xi) at xi = sign/2 with \c A set to zero.
+  double known_face_derivative(double sign) const
+  {
+    return sign * (phibar * basis.even_dface + s0 * basis.flat_dface) +
+           s1 * basis.linear_dface;
   }
   //! d(phi)/d(xi) at xi = sign/2.
   double face_derivative(double sign) const
   {
-    return A * basis.odd_dface + sign * C * basis.even_dface + 2.0 * b1 +
-           sign * 6.0 * b2;
+    return A * basis.odd_dface + known_face_derivative(sign);
   }
 };
 
@@ -119,7 +124,6 @@ public:
           q_ext1[e] = sfit[0];
           q_ext2[e] = sfit[1];
         }
-        ex[e].apply_average_constraint();
       }
     }
 
@@ -145,11 +149,9 @@ public:
             q2 += coeff * ex[ep].moment2();
           }
           const double scale = h * h / c.D[gg];
-          const double k2 = ex[e].basis.k2;
-          ex[e].b2 = scale * q2 / k2;
-          ex[e].b1 = scale * q1 / k2;
-          ex[e].b0 = (scale * q0 + 12.0 * ex[e].b2) / k2;
-          ex[e].apply_average_constraint();
+          ex[e].s0 = scale * q0;
+          ex[e].s1 = scale * q1;
+          ex[e].s2 = scale * q2;
         }
 
         NodeExpansion& L = ex[static_cast<std::size_t>(g)];
@@ -162,13 +164,11 @@ public:
         a[2 * kFluxContinuity + kALo] = fL * L.basis.odd_face;
         a[2 * kFluxContinuity + kAHi] = fR * R.basis.odd_face;
         rhs[kFluxContinuity] =
-            fR * (R.C * R.basis.even_face + R.b0 - R.b1 + R.b2) -
-            fL * (L.C * L.basis.even_face + L.b0 + L.b1 + L.b2);
+            fR * R.known_face_flux(-1.0) - fL * L.known_face_flux(1.0);
         a[2 * kCurrentContinuity + kALo] = L.D_over_h * L.basis.odd_dface;
         a[2 * kCurrentContinuity + kAHi] = -R.D_over_h * R.basis.odd_dface;
-        rhs[kCurrentContinuity] =
-            R.D_over_h * (-R.C * R.basis.even_dface + 2.0 * R.b1 - 6.0 * R.b2) -
-            L.D_over_h * (L.C * L.basis.even_dface + 2.0 * L.b1 + 6.0 * L.b2);
+        rhs[kCurrentContinuity] = R.D_over_h * R.known_face_derivative(-1.0) -
+                                  L.D_over_h * L.known_face_derivative(1.0);
 
         if (detail::solve_dense(a, rhs, 2)) {
           L.A = rhs[kALo];
@@ -228,7 +228,6 @@ public:
         q_ext1[e] = sfit[0];
         q_ext2[e] = sfit[1];
       }
-      ex[e].apply_average_constraint();
     }
 
     const int n_sweeps = sweeps > 0 ? sweeps : 1;
@@ -248,18 +247,13 @@ public:
           q2 += coeff * ex[ep].moment2();
         }
         const double scale = p.h * p.h / c.D[e];
-        const double k2 = ex[e].basis.k2;
-        ex[e].b2 = scale * q2 / k2;
-        ex[e].b1 = scale * q1 / k2;
-        ex[e].b0 = (scale * q0 + 12.0 * ex[e].b2) / k2;
-        ex[e].apply_average_constraint();
+        ex[e].s0 = scale * q0;
+        ex[e].s1 = scale * q1;
+        ex[e].s2 = scale * q2;
 
         NodeExpansion& N = ex[e];
-        const double known_flux =
-            N.C * N.basis.even_face + N.b0 + s * N.b1 + N.b2;
-        const double known_dphi =
-            s * N.C * N.basis.even_dface + 2.0 * N.b1 + s * 6.0 * N.b2;
-        N.A = odd_coefficient(N, p.gamma[e], s, known_flux, known_dphi);
+        N.A = odd_coefficient(
+            N, p.gamma[e], s, N.known_face_flux(s), N.known_face_derivative(s));
       }
     }
 

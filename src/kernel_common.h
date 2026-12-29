@@ -70,60 +70,121 @@ inline double effective_removal(
   return removal - chi * nu_fission * inv_k;
 }
 
-//! Analytic basis pair for one node and group in the SANM kernel.
+//! Face values and moments of the SANM flux expansion for one node and group.
 //!
-//! Holds \f$\kappa^2 = \Sigma_r h^2 / D\f$ and the handful of face values,
-//! derivatives and moments the two-node solve needs. When \f$\kappa^2\f$ is
-//! negative, which happens in a strongly multiplying group once the in-group
-//! fission source is moved onto the left-hand side, the hyperbolic functions
-//! are replaced by their trigonometric counterparts.
+//! The flux is written on five functions that all stay finite as
+//! \f$\kappa^2 = \Sigma_r h^2 / D\f$ goes through zero:
+//! \f[ \phi = \bar\phi\,E + A\,O + s_0 G_0 + s_1 G_1 + s_2 G_2 \f]
+//! where \f$s_i\f$ are the scaled source moments. \c E averages to one and
+//! the rest to zero, so the node average is \f$\bar\phi\f$ whatever the
+//! coefficients. \c O and \c G1 are odd, the others even. A negative
+//! \f$\kappa^2\f$, which a strongly multiplying group has, turns the
+//! hyperbolic functions trigonometric. See \c docs/theory.md 3.4.
 struct AnalyticBasis {
-  double k2 = 1.0;  //!< \f$\kappa^2\f$, signed
-  double x = 1.0;   //!< \f$|\kappa|\f$
-  bool hyperbolic = true;
-  double odd_face = 0.0;    //!< odd(1/2)
-  double even_face = 0.0;   //!< even(1/2)
-  double odd_dface = 0.0;   //!< odd'(1/2)
-  double even_dface = 0.0;  //!< even'(1/2)
-  double even_avg = 0.0;    //!< \f$\int\f$ even
-  double odd_m1 = 0.0;      //!< \f$\int\f$ odd * P1
-  double even_m2 = 0.0;     //!< \f$\int\f$ even * P2
+  //! \f$|\kappa^2|\f$ below which the power series are summed instead of the
+  //! closed forms, which cancel to two powers of \f$\kappa^2\f$.
+  static constexpr double kSeriesLimit = 1.0;
 
-  //! \param k2_in signed \f$\kappa^2\f$; magnitudes below \c K2_FLOOR are
-  //!        raised to it, which keeps the basis well conditioned in the
-  //!        physically irrelevant limit of a vanishing removal cross section.
-  static AnalyticBasis make(double k2_in)
+  double k2 = 0.0;            //!< \f$\kappa^2\f$, signed
+  double odd_face = 0.0;      //!< O(1/2)
+  double odd_dface = 0.0;     //!< O'(1/2)
+  double odd_m1 = 0.0;        //!< \f$\int O P_1\f$
+  double even_face = 0.0;     //!< E(1/2)
+  double even_dface = 0.0;    //!< E'(1/2)
+  double even_m2 = 0.0;       //!< \f$\int E P_2\f$
+  double flat_face = 0.0;     //!< G0(1/2)
+  double flat_dface = -0.5;   //!< G0'(1/2), exact
+  double flat_m2 = 0.0;       //!< \f$\int G_0 P_2\f$
+  double linear_face = 0.0;   //!< G1(1/2)
+  double linear_dface = 0.0;  //!< G1'(1/2)
+  double linear_m1 = 0.0;     //!< \f$\int G_1 P_1\f$
+  double quad_face = 0.0;     //!< G2(1/2); G2'(1/2) is zero
+  double quad_m2 = 0.0;       //!< \f$\int G_2 P_2\f$
+
+  //! Build the basis for a signed \f$\kappa^2\f$, zero included.
+  static AnalyticBasis make(double k2)
   {
-    constexpr double K2_FLOOR = 1.0e-8;
+    return std::abs(k2) < kSeriesLimit ? from_series(k2) : from_functions(k2);
+  }
+
+  //! Closed forms, accurate away from \f$\kappa^2 = 0\f$.
+  static AnalyticBasis from_functions(double k2)
+  {
+    const double x = std::sqrt(std::abs(k2));
+    const bool hyperbolic = k2 > 0.0;
+    const double s = (hyperbolic ? std::sinh(0.5 * x) : std::sin(0.5 * x)) / x;
+    const double c = hyperbolic ? std::cosh(0.5 * x) : std::cos(0.5 * x);
+    const double average = 2.0 * s;
     AnalyticBasis b;
-    b.hyperbolic = (k2_in >= 0.0);
-    b.k2 = (std::abs(k2_in) < K2_FLOOR) ? (b.hyperbolic ? K2_FLOOR : -K2_FLOOR)
-                                        : k2_in;
-    b.x = std::sqrt(std::abs(b.k2));
-    const double x = b.x;
-    const double x2 = x * x;
-    const double x3 = x2 * x;
-    if (b.hyperbolic) {
-      const double sh = std::sinh(0.5 * x);
-      const double ch = std::cosh(0.5 * x);
-      b.odd_face = sh;
-      b.even_face = ch;
-      b.odd_dface = x * ch;
-      b.even_dface = x * sh;
-      b.even_avg = 2.0 * sh / x;
-      b.odd_m1 = (2.0 / x) * ch - (4.0 / x2) * sh;
-      b.even_m2 = (2.0 / x) * sh - (12.0 / x2) * ch + (24.0 / x3) * sh;
-    } else {
-      const double sn = std::sin(0.5 * x);
-      const double cs = std::cos(0.5 * x);
-      b.odd_face = sn;
-      b.even_face = cs;
-      b.odd_dface = x * cs;
-      b.even_dface = -x * sn;
-      b.even_avg = 2.0 * sn / x;
-      b.odd_m1 = (4.0 / x2) * sn - (2.0 / x) * cs;
-      b.even_m2 = (2.0 / x) * sn + (12.0 / x2) * cs - (24.0 / x3) * sn;
+    b.k2 = k2;
+    b.odd_face = s;
+    b.odd_dface = c;
+    b.odd_m1 = 2.0 * (c - 2.0 * s) / k2;
+    b.even_face = c / average;
+    b.even_dface = 0.5 * k2;
+    b.even_m2 = 1.0 - 12.0 * (c - 2.0 * s) / (k2 * average);
+    b.flat_face = (1.0 - b.even_face) / k2;
+    b.flat_m2 = -b.even_m2 / k2;
+    b.linear_face = (1.0 - 2.0 * s) / k2;
+    b.linear_dface = 2.0 * (1.0 - c) / k2;
+    b.linear_m1 = (1.0 / 3.0 - 2.0 * b.odd_m1) / k2;
+    b.quad_face = (1.0 + 12.0 * b.flat_face) / k2;
+    b.quad_m2 = (0.2 + 12.0 * b.flat_m2) / k2;
+    return b;
+  }
+
+  //! Power series in \f$\kappa^2\f$, accurate near zero on either side.
+  static AnalyticBasis from_series(double k2)
+  {
+    constexpr int kTerms = 12;
+    AnalyticBasis b;
+    b.k2 = k2;
+    double sinh_term = 0.5;
+    double cosh_term = 1.0;
+    double power = 1.0;
+    double s = 0.0;
+    double c = 0.0;
+    double even_m2 = 0.0;
+    double flat_m2 = 0.0;
+    double quad_face = 0.0;
+    double quad_m2 = 0.0;
+    double flat_face = 0.0;
+    for (int n = 0; n < kTerms; ++n) {
+      const double odd = 2.0 * n + 1.0;
+      const double next_cosh = 0.5 * sinh_term / (odd + 1.0);
+      const double next_sinh = 0.5 * next_cosh / (odd + 2.0);
+      const double moment =
+          next_cosh * (odd + 1.0) / ((odd + 2.0) * (odd + 4.0));
+      const double after_cosh = 0.5 * next_sinh / (odd + 3.0);
+      const double after_sinh = 0.5 * after_cosh / (odd + 4.0);
+      const double after_moment =
+          after_cosh * (odd + 3.0) / ((odd + 4.0) * (odd + 6.0));
+      s += power * sinh_term;
+      c += power * cosh_term;
+      b.odd_m1 += power * sinh_term / (odd + 2.0);
+      b.linear_face -= 2.0 * power * next_sinh;
+      b.linear_dface -= 2.0 * power * next_cosh;
+      b.linear_m1 -= 2.0 * power * next_sinh / (odd + 4.0);
+      even_m2 += power * k2 * moment;
+      flat_m2 -= power * moment;
+      flat_face += power * (2.0 * next_sinh - next_cosh);
+      quad_face +=
+          power * (2.0 * next_sinh + 12.0 * (2.0 * after_sinh - after_cosh));
+      quad_m2 += power * (0.4 * next_sinh - 12.0 * after_moment);
+      sinh_term = next_sinh;
+      cosh_term = next_cosh;
+      power *= k2;
     }
+    const double average = 2.0 * s;
+    b.odd_face = s;
+    b.odd_dface = c;
+    b.even_face = c / average;
+    b.even_dface = 0.5 * k2;
+    b.even_m2 = even_m2 / average;
+    b.flat_face = flat_face / average;
+    b.flat_m2 = flat_m2 / average;
+    b.quad_face = quad_face / average;
+    b.quad_m2 = quad_m2 / average;
     return b;
   }
 };

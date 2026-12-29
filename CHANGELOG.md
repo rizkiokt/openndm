@@ -37,6 +37,10 @@ All notable changes to OpenNDM are recorded here. The format follows
   | IAEA-3D, SANM, 2×2, 10 cm layers | +44.2 pcm | +10.5 pcm |
 
   The 0.4.0 2D figures are against 1.02959, the new ones against 1.029585.
+- **SANM on very thin nodes.** The closed-form flux moments cancelled to two
+  powers of `Sigma_r h^2 / D`, so the quadratic source moment was 0.2% off at
+  1e-3 and had no correct digit at 1e-4. A power series now takes over below
+  1. No benchmark moves: the IAEA and BIBLIS decks sit above that range.
 - `benchmarks/performance` takes the corrected map and is described as
   IAEA-derived. One of its shuffle swaps moved, because the old one would now
   put a reflector in the core.
