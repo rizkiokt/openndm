@@ -22,8 +22,7 @@ All notable changes to OpenNDM are recorded here. The format follows
 - **Sensitivity studies** (`benchmarks/studies.md`): NEACRP full-power states
   and ejections over mesh, film coefficient, channels and rod mixing; the A1
   ejection; IAEA-3D and BIBLIS-2D assembly powers against published maps; a
-  rodded OpenMC colorset; failing nodal iterations; and timings. The A1 power
-  peak is about 40% below PANTHER, unexplained.
+  rodded OpenMC colorset; failing nodal iterations; and timings.
 - Tests for the IAEA fuel assembly count, for the 2D assembly powers against
   ANL-7416, and for refined-mesh eigenvalues to 2 pcm in 2D and 15 pcm in 3D.
 
@@ -62,6 +61,17 @@ All notable changes to OpenNDM are recorded here. The format follows
   | A2 peak centreline | -8 K | +44 K |
 
   The closer 0.4.0 temperatures were a cancellation, not better agreement.
+- **The coolant stores heat in a transient** (#146). `ChannelModel.advance`
+  integrated it as in steady state, so directly deposited heat thinned the
+  whole channel at once. A step now carries the coolant's heat capacity and
+  its transit. Steady states do not move. NEACRP ejection peaks at 5 ms steps:
+
+  | | before | now | PANTHER 1997, 1993 |
+  |---|---|---|---|
+  | A1 | 0.745 | 1.362 | 1.27, 1.18 |
+  | B1 | 1.324 | 2.449 | 2.32, 2.44 |
+  | C1 | 2.071 | 5.184 | 4.41, 4.77 |
+  | A2 | 1.0801 | 1.0824 | 1.083, 1.080 |
 - **SANM on very thin nodes.** The closed-form flux moments cancelled to two
   powers of `Sigma_r h^2 / D`, so the quadratic source moment was 0.2% off at
   1e-3 and had no correct digit at 1e-4. A power series now takes over below

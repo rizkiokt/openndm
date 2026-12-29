@@ -193,8 +193,8 @@ class ChannelModel:
 
     :meth:`advance` is one transient step (FR-MODE-7). The pins store heat,
     so the coolant receives the heat leaving the cladding rather than the
-    fission power. The coolant itself stores none: it is integrated up the
-    channel as in steady state, at the step's end.
+    fission power. The coolant stores heat too, and carries it up the channel
+    at the flow velocity.
 
     Parameters
     ----------
@@ -433,7 +433,7 @@ class ChannelModel:
             )
 
     def advance(self, dt: float) -> None:
-        """Advance the pins and the coolant by one step of ``dt`` seconds.
+        """Advance the pins and the coolant by one backward Euler step.
 
         The heat source set last is the power at the end of the step. The
         pins step from the state the previous :meth:`solve` or
@@ -459,12 +459,15 @@ class ChannelModel:
                 "and heat capacities"
             )
         previous = self._pin_state
+        stored = self._coolant_mass() / dt
+        carried = stored * self._gather(self._enthalpy)
         pin_length = self.pins.n_pins * self._node_heights()
         direct = self.direct_heating * self._power
         coolant = self._temperature
         for _ in range(_MAX_COOLANT_ITERATIONS):
             pin = self._conduction.step(self.linear_heat_rate, coolant, previous, dt)
-            self._integrate(direct + pin.surface_heat_rate * pin_length)
+            heat = direct + pin.surface_heat_rate * pin_length
+            self._integrate(heat, stored, carried)
             change = float(np.max(np.abs(self._temperature - coolant), initial=0.0))
             coolant = self._temperature
             if change < _COOLANT_TOLERANCE:
@@ -477,14 +480,41 @@ class ChannelModel:
             )
         self._pin_state = pin
 
-    def _integrate(self, heat: np.ndarray) -> None:
-        """Integrate a heat input per node, W, up every channel."""
-        per_channel = np.where(self._active, heat[self._gather_index], 0.0)
-        rise = np.cumsum(per_channel, axis=1) / self._mass_flow[:, np.newaxis]
+    def _gather(self, node_values: np.ndarray) -> np.ndarray:
+        """Arrange node values as ``(n_channels, nz)``, zero where inactive."""
+        return np.where(self._active, node_values[self._gather_index], 0.0)
+
+    def _coolant_mass(self) -> np.ndarray:
+        """Coolant held in every channel node, kg, shape ``(n_channels, nz)``."""
+        mass = self._density * self.pins.flow_area * self._node_heights()
+        return self._gather(mass)
+
+    def _integrate(
+        self,
+        heat: np.ndarray,
+        stored: ArrayLike = 0.0,
+        carried: ArrayLike = 0.0,
+    ) -> None:
+        """Integrate a heat input per node, W, up every channel.
+
+        ``stored`` is the coolant mass over the step length, kg/s, and
+        ``carried`` its product with the enthalpy at the start of the step,
+        W, both ``(n_channels, nz)``. Zero is the steady state.
+        """
+        per_channel = self._gather(heat)
+        flow = self._mass_flow
+        stored = np.broadcast_to(stored, per_channel.shape)
+        source = per_channel + carried
         inlet = self._inlet_enthalpy()
 
-        average = inlet + rise - 0.5 * per_channel / self._mass_flow[:, np.newaxis]
-        self._outlet_enthalpy = inlet + rise[:, -1]
+        average = np.empty_like(per_channel)
+        entering = np.full(flow.shape, inlet)
+        for plane in range(per_channel.shape[1]):
+            net = source[:, plane] - stored[:, plane] * entering
+            half_rise = net / (2.0 * flow + stored[:, plane])
+            average[:, plane] = entering + half_rise
+            entering = entering + 2.0 * half_rise
+        self._outlet_enthalpy = entering
         self._enthalpy = self._scatter(average, fill=inlet)
         (
             self._temperature,

@@ -1094,11 +1094,33 @@ $\sum_i \rho_f c_{p,f} \pi(r_{i+1}^2 - r_i^2)\bar T_i + \rho_c c_{p,c} A_c \bar 
 exactly.
 
 `ChannelModel.advance` heats the coolant with $Q_c$ per unit pin length, plus
-the directly deposited fraction of the fission power, and integrates the
-enthalpy up the channel as in steady state (§12a). The coolant itself stores no
-heat, so its transit time is neglected. The film couples the pin and the
-coolant, and the two are iterated until the coolant temperature changes by
-less than $10^{-9}$ K.
+the directly deposited fraction of the fission power, and stores heat in the
+coolant itself. At constant mass flow $\dot m$ the node average enthalpy
+$\bar h$ of a node holding a mass $M = \rho^n A\,\Delta z$ of coolant obeys
+
+$$ M \frac{\bar h - \bar h^{\,n}}{\Delta t} + \dot m\,(h_{out} - h_{in}) = Q $$
+
+With $\bar h = (h_{in} + h_{out})/2$, as in steady state (§12a), this gives
+each node's enthalpy from the one below:
+
+$$ \bar h - h_{in} = \frac{Q + (M/\Delta t)(\bar h^{\,n} - h_{in})}
+   {2\dot m + M/\Delta t} $$
+
+An infinite step is the steady channel exactly. Mass is not conserved between
+nodes when the density changes, since the flow is held constant along the
+channel. The density is the one at the start of the step. A sharp front
+overshoots by a few percent of the rise when the coolant crosses much less than
+a node per step. The film couples the pin and the coolant, and the two are
+iterated until the coolant temperature changes by less than $10^{-9}$ K.
+
+Checked against the exact front that leaves the inlet when a uniform channel is
+heated uniformly. The mean error falls by half each time the step and the mesh
+are halved.
+
+The storage matters in a fast ejection. Without it, directly deposited heat
+thins the coolant along the whole channel at once, and the NEACRP zero power
+bursts turn over early at about half their published peak. See
+`benchmarks/studies.md`.
 
 ---
 
