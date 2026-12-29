@@ -88,8 +88,9 @@ struct Settings {
   //! Re-solve the two-node problems inside every time step, with the time and
   //! delayed terms in them. Off, Dhat stays at what the static solve left.
   bool transient_nodal_update = false;
-  //! Iterations within one time step, over the implicit fission source.
-  int max_step_iterations = 50;
+  //! Iterations within one time step, over the implicit fission source. A step
+  //! that uses them all without meeting \c step_tolerance is refused.
+  int max_step_iterations = 20000;
   //! Relative flux change between step iterations below which a step stops.
   double step_tolerance = 1.0e-9;
 

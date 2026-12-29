@@ -86,8 +86,8 @@ class Settings:
         and delayed terms in them, instead of holding the coupling corrections
         the static solve left. Default False.
     max_step_iterations : int, optional
-        Iterations within one time step, over the implicit fission source.
-        Default 50.
+        Iterations within one time step, over the implicit fission source,
+        before the step raises. Default 20000.
     step_tolerance : float, optional
         Relative flux change between step iterations below which a step stops.
         Dimensionless, default 1e-9.

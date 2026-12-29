@@ -129,7 +129,7 @@ def _point_kinetics_model():
         fission_source_tolerance=1.0e-12,
         inner_tolerance=1.0e-13,
         theta=1.0,
-        max_step_iterations=500,
+        max_step_iterations=200000,
         step_tolerance=1.0e-14,
     )
     return openndm.Model(geometry, library, settings), library
@@ -254,7 +254,7 @@ def _column_model():
         fission_source_tolerance=1.0e-9,
         inner_tolerance=1.0e-10,
         max_outer=2000,
-        max_step_iterations=500,
+        max_step_iterations=200000,
         step_tolerance=1.0e-13,
     )
     conduction = PinConduction(

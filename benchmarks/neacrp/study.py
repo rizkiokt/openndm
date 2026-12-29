@@ -506,8 +506,6 @@ def eject_in_time(
             core.positions[core.ejected] = start + (WITHDRAWN - start) * travelled
             core.write_library()
             step = transient.step(dt)
-            if not step.neutronics.converged:
-                raise RuntimeError(f"the step ending at {now} s did not converge")
             history.append(
                 [
                     now,

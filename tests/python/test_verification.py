@@ -530,7 +530,7 @@ def _point_kinetics_model(theta, absorption=None):
         fission_source_tolerance=1.0e-12,
         inner_tolerance=1.0e-13,
         theta=theta,
-        max_step_iterations=500,
+        max_step_iterations=200000,
         step_tolerance=1.0e-14,
     )
     return openndm.Model(geometry, library, settings), library

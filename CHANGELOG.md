@@ -29,6 +29,12 @@ All notable changes to OpenNDM are recorded here. The format follows
 
 ### Fixed
 
+- **A time step that does not converge raises `ConvergenceError`.** It used to
+  stop at `max_step_iterations` and return its last iterate, with only
+  `TransientStep.converged` to show it. The transient stays at the start of
+  the step, so it can be retried. The default `max_step_iterations` goes from
+  50 to 20000. Steps that needed more than 50 iterations change; the others do
+  not.
 - **The IAEA-2D and IAEA-3D decks now solve the benchmark.** IAEA results from
   0.4.0 and earlier are superseded. The earlier entries below that "corrected"
   the core map and the rod orientation were wrong: they left a core of 201

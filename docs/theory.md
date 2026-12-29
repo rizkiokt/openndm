@@ -796,9 +796,9 @@ each step's midpoint, from the power at the end of the ramp:
 Two conditions apply, and missing either looks like a loss of order.
 
 - **Every step must meet `step_tolerance`.** These steps take 1800 to 4300
-  iterations. With the default cap of 50 the same runs change by 4 to 14% per
-  halving, at an apparent order that stays below one. Check
-  `TransientStep.converged`.
+  iterations. Capped at 50 the same runs change by 4 to 14% per halving, at an
+  apparent order that stays below one. A step that reaches
+  `max_step_iterations` raises `ConvergenceError`.
 - **A changing cross section belongs at the step's midpoint** for
   $\theta = 1/2$, because the step holds one operator over the interval. At
   the end of the interval the same ramp is first order.

@@ -524,7 +524,7 @@ def test_a_change_in_diffusion_reaches_the_next_step(tight):
     """Dtilde is derived from D, and a step that refreshed only the cached
     cross sections left the leakage operator reading the old one.
 
-    Nothing else in the operator reads D, so halving it across the whole core
+    Nothing else in the operator reads D, so doubling it across the whole core
     used to change the power history by exactly nothing -- bit for bit, which
     is the one symptom that cannot be mistaken for physics.
     """
@@ -535,14 +535,14 @@ def test_a_change_in_diffusion_reaches_the_next_step(tight):
     model, library = _kinetic_model(tight)
     model.solve()
 
-    def halve_diffusion():
-        library.set_composition(0, D=[0.5])
+    def double_diffusion():
+        library.set_composition(0, D=[2.0])
         library.finalize(warn=False)
 
-    changed = _powers(model, change=halve_diffusion)
+    changed = _powers(model, change=double_diffusion)
 
     assert not np.array_equal(unchanged, changed)
-    assert changed[-1] > 1.5 * unchanged[-1], (unchanged, changed)
+    assert changed[-1] < unchanged[-1] / 1.5, (unchanged, changed)
 
 
 def test_refreshing_during_a_transient_is_refused(tight):
@@ -601,6 +601,30 @@ def test_a_failed_step_leaves_the_transient_history_alone(tight):
     with pytest.raises(openndm.InputError):
         transient.step(0.05)
     assert len(transient.history) == 1
+
+
+@pytest.mark.parametrize("theta", [0.5, 1.0])
+@pytest.mark.parametrize("update", [False, True])
+def test_an_unconverged_step_raises_and_can_be_retried(tight, theta, update):
+    settings = {"theta": theta, "transient_nodal_update": update}
+    powers = []
+    for fail_first in (False, True):
+        model, library = _kinetic_model(tight)
+        model.solve()
+        transient = model.start_transient(**settings)
+        transient.step(0.05)
+        library.set_composition(0, D=[1.1])
+        library.finalize(warn=False)
+        if fail_first:
+            flux = transient.flux.copy()
+            with pytest.raises(openndm.ConvergenceError) as caught:
+                transient.step(0.05, max_step_iterations=2, **settings)
+            assert caught.value.iterations == 2
+            assert transient.time == pytest.approx(0.05)
+            assert np.array_equal(transient.flux, flux)
+            assert len(transient.history) == 1
+        powers.append(transient.step(0.05).total_power)
+    assert powers[0] == powers[1]
 
 
 @pytest.mark.parametrize("kernel", ALL_KERNELS)

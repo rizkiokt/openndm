@@ -308,7 +308,8 @@ class TransientStep:
     inner_iterations : int
         BiCGSTAB iterations summed over the step.
     converged : bool
-        Whether the step met its tolerance before the budget ran out.
+        Whether the step met its tolerance. Always true, since a step that
+        does not raises.
     """
 
     time: float
@@ -412,6 +413,10 @@ class Transient:
         ------
         InputError
             If the library has been modified since it was finalized.
+        ConvergenceError
+            If the step does not meet ``step_tolerance`` within
+            ``max_step_iterations``. The transient stays at the start of the
+            step, so it can be taken again with other settings.
         """
         self._model._require_finalized()
         resolved = (
@@ -556,6 +561,9 @@ class CoupledTransient:
         InputError
             If ``apply_state`` left the library unfinalized, or on what
             :meth:`Transient.step` and the thermal solver refuse.
+        ConvergenceError
+            If the neutronic step does not converge. Neither solver has
+            advanced, so the step can be taken again.
         """
         record = self._transient.step(dt, settings, **overrides)
         self._node_power = self._transient.fission_power * self._watts_per_unit
