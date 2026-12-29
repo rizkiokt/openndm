@@ -295,6 +295,8 @@ PYBIND11_MODULE(_core, m)
       .def_readwrite("dhat_limit", &Settings::dhat_limit)
       .def_readwrite("boundary_relaxation", &Settings::boundary_relaxation)
       .def_readwrite("theta", &Settings::theta)
+      .def_readwrite(
+          "transient_nodal_update", &Settings::transient_nodal_update)
       .def_readwrite("max_step_iterations", &Settings::max_step_iterations)
       .def_readwrite("step_tolerance", &Settings::step_tolerance)
       .def_readwrite("warm_start", &Settings::warm_start)
@@ -384,6 +386,16 @@ PYBIND11_MODULE(_core, m)
             const py::ssize_t g =
                 n ? static_cast<py::ssize_t>(data.size()) / n : 0;
             return py::array_t<double>({n, g}, data.data());
+          })
+      .def("coupling_coefficients",
+          [](Solver& s) {
+            const auto& dtilde = s.system().dtilde();
+            const auto& dhat = s.system().dhat();
+            const py::ssize_t n = s.geometry_surfaces();
+            const py::ssize_t g =
+                n ? static_cast<py::ssize_t>(dtilde.size()) / n : 0;
+            return py::make_tuple(py::array_t<double>({n, g}, dtilde.data()),
+                py::array_t<double>({n, g}, dhat.data()));
           })
       .def_property_readonly("k_eff", &Solver::k_eff)
       .def_property_readonly("flux", [](py::object self) {
