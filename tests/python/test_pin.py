@@ -478,10 +478,12 @@ def test_an_unbounded_channel_step_lands_on_the_steady_state():
 
 
 def test_a_channel_step_splits_the_power_between_the_pins_and_the_coolant():
-    """Power raised is heat stored in the pins plus heat carried out."""
+    """Power raised is stored in the pins and the coolant or carried out."""
     geometry, channel = transient_channel()
     model = channel.pin_state
     inlet = channel.outlet_enthalpy.copy()
+    enthalpy = channel.enthalpy
+    density = channel.get_densities()["moderator_density"]
     stored_before = transient_conduction().stored_energy(model)
     power = axial_power(geometry.n_nodes)
     dt = 0.2
@@ -491,6 +493,9 @@ def test_a_channel_step_splits_the_power_between_the_pins_and_the_coolant():
     pin_length = PINS.n_pins * np.asarray(geometry.dz) / 100.0
     stored_after = transient_conduction().stored_energy(channel.pin_state)
     stored = ((stored_after - stored_before) * pin_length).sum()
+    height = np.asarray(geometry.dz) / 100.0
+    mass = density * PINS.flow_area * height
+    stored += float((mass * (channel.enthalpy - enthalpy)).sum())
     carried = float((channel.outlet_enthalpy - inlet).sum()) * MASS_FLOW * dt
     assert stored + carried == pytest.approx(power.sum() * dt, rel=1.0e-12)
     assert carried < power.sum() * dt

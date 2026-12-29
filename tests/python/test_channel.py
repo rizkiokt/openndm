@@ -447,3 +447,80 @@ def test_a_channel_accepts_the_specification_geometry():
     )
     expected = 82.12102 / NEACRP_SPEC_PINS.flow_area
     assert float(model.mass_flux[0]) == pytest.approx(expected)
+
+
+def insulated_pins():
+    """Pins that exchange next to nothing with the coolant."""
+    return openndm.PinConduction(
+        NEACRP_PINS,
+        fuel_conductivity=3.0,
+        clad_conductivity=15.0,
+        gap_conductance=1.0e4,
+        film_coefficient=1.0e-6,
+        fuel_density=10400.0,
+        clad_density=6550.0,
+        fuel_heat_capacity=300.0,
+        clad_heat_capacity=330.0,
+    )
+
+
+def directly_heated_channel(n_planes, length=400.0):
+    """A channel whose whole power goes straight to the coolant."""
+    channel = channel_model(
+        single_channel(n_planes, length / n_planes),
+        direct_heating=1.0,
+        conduction=insulated_pins(),
+    )
+    channel.set_heat_source(np.full(n_planes, CHANNEL_POWER / n_planes))
+    return channel
+
+
+CHANNEL_POWER = 1.0e7
+"""Power raised in the directly heated channel, W."""
+
+
+def heated_front_error(n_planes, dt, end=0.4, length=4.0):
+    """Mean enthalpy error over the exact rise behind the front, relative.
+
+    Coolant that entered before the heating began has been heated for all of
+    it, coolant that entered since only for as long as it has been inside.
+    """
+    channel = directly_heated_channel(n_planes)
+    mass_per_length = 750.0 * NEACRP_PINS.flow_area
+    velocity = channel.mass_flow[0] / mass_per_length
+    start = channel.enthalpy
+    for _ in range(round(end / dt)):
+        channel.advance(dt)
+    edges = np.linspace(0.0, length, n_planes + 1)
+    heated = np.minimum(edges, velocity * end)
+    integral = heated**2 / (2.0 * velocity) + end * (edges - heated)
+    rate = CHANNEL_POWER / length / mass_per_length
+    exact = rate * np.diff(integral) / np.diff(edges)
+    return abs(np.mean(channel.enthalpy - start - exact)) / (rate * end)
+
+
+def test_the_coolant_follows_the_exact_heated_front():
+    coarse = heated_front_error(40, 5.0e-3)
+    fine = heated_front_error(80, 2.5e-3)
+    assert coarse < 0.005
+    assert fine == pytest.approx(0.5 * coarse, rel=0.1)
+
+
+def test_the_coolant_balances_its_energy_over_a_step():
+    channel = directly_heated_channel(10)
+    channel.advance(0.05)
+    before = channel.enthalpy
+    dt = 0.02
+    channel.advance(dt)
+    mass = 750.0 * NEACRP_PINS.flow_area * 0.4
+    stored = mass * (channel.enthalpy - before).sum() / dt
+    carried = channel.mass_flow[0] * (channel.outlet_enthalpy[0] - 1.3e6)
+    assert stored + carried == pytest.approx(CHANNEL_POWER, rel=1.0e-6)
+
+
+def test_a_very_long_step_lands_on_the_steady_channel():
+    channel = directly_heated_channel(10)
+    channel.advance(1.0e12)
+    after = channel.enthalpy
+    channel.solve()
+    assert after == pytest.approx(channel.enthalpy, rel=1.0e-9)

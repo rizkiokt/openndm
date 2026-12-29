@@ -30,29 +30,31 @@ Ejection over 0.1 s, 5 ms steps to 0.2 s and then 50 ms, fully implicit:
 
 | case | layers | peak, held | peak, updated | time, s | 5 s power, updated | 5 s Doppler, updated, C |
 |---|---|---|---|---|---|---|
-| A2 | 16 | 1.08419 | 1.08013 | 0.090 | 1.03609 | 559.79 |
-| A2 | 34 | 1.08332 | 1.07984 | 0.090 | 1.03620 | 558.11 |
-| A2 | 66 | 1.08358 | 1.08005 | 0.090 | 1.03624 | 558.09 |
-| B2 | 16 | 1.05961 | 1.05711 | 0.095 | 1.03708 | 556.16 |
-| B2 | 34 | 1.06526 | 1.06415 | 0.095 | 1.04043 | 555.54 |
-| B2 | 66 | 1.06560 | 1.06443 | 0.095 | 1.04057 | 555.54 |
-| C2 | 16 | 1.07575 | 1.07329 | 0.095 | 1.03226 | 558.76 |
+| A2 | 16 | 1.08660 | 1.08237 | 0.095 | 1.03598 | 559.81 |
+| A2 | 34 | 1.08566 | 1.08207 | 0.100 | 1.03609 | 558.13 |
+| A2 | 66 | 1.08594 | 1.08229 | 0.100 | 1.03613 | 558.11 |
+| B2 | 16 | 1.06081 | 1.05821 | 0.250 | 1.03703 | 556.17 |
+| B2 | 34 | 1.06659 | 1.06544 | 0.250 | 1.04037 | 555.55 |
+| B2 | 66 | 1.06693 | 1.06572 | 0.250 | 1.04050 | 555.56 |
+| C2 | 16 | 1.07815 | 1.07554 | 0.100 | 1.03216 | 558.78 |
 
 PANTHER gives a peak of 1.080 at 0.100 s (1993) and 1.083 at 0.095 s (1997)
 for A2, and 1.063 at 0.120 s and 1.064 at 0.100 s for B2. Halving the steps
-moves the 16 layer peaks by at most 4e-5.
+moves the 16 layer peaks of A2 and B2 by at most 9e-5. The B2 power is flat
+after the ejection, so its peak time is not resolved: 0.250 s is the first
+50 ms step, and with halved steps the peak is at 0.105 s.
 
 One change at a time, 16 layers, updated:
 
 | case | change | boron, ppm | frozen worth, pcm | peak |
 |---|---|---|---|---|
-| A2 | none | 1157.22 | 53.70 | 1.08013 |
-| A2 | film coefficient 2e4 W/(m^2 K), from 3e4 | 1152.89 | 54.37 | 1.08128 |
-| A2 | film coefficient 5e4 W/(m^2 K) | 1160.73 | 53.17 | 1.07914 |
-| A2 | a channel per node, 2x2 per assembly | 1154.44 | 54.34 | 1.08104 |
-| A2 | rod mixed in the transport cross section, not in D | 1157.22 | 53.70 | 1.08014 |
-| A2 | driver above the absorber | 1157.22 | 53.70 | 1.08014 |
-| B2 | none | 1185.98 | 31.46 | 1.05711 |
+| A2 | none | 1157.22 | 53.70 | 1.08237 |
+| A2 | film coefficient 2e4 W/(m^2 K), from 3e4 | 1152.89 | 54.37 | 1.08338 |
+| A2 | film coefficient 5e4 W/(m^2 K) | 1160.73 | 53.17 | 1.08154 |
+| A2 | a channel per node, 2x2 per assembly | 1154.44 | 54.34 | 1.08333 |
+| A2 | rod mixed in the transport cross section, not in D | 1157.22 | 53.70 | 1.08237 |
+| A2 | driver above the absorber | 1157.22 | 53.70 | 1.08237 |
+| B2 | none | 1185.98 | 31.46 | 1.05821 |
 | B2 | coolant held at its initial state | 1185.98 | | 1.06013 |
 
 The driver never enters the model in A2: the absorber is 362 cm long and its
@@ -60,23 +62,43 @@ top is above the core for any bank withdrawn past about step 17. In A1, with
 banks at step 0, it adds 0.04 ppm and 0.08 pcm of worth.
 
 With the coolant held, the B2 power settles at 1.0480 after 5 s instead of
-1.0371, and its peak is at 0.55 s.
+1.0370, and its peak is at 0.55 s.
 
-## NEACRP A1, ejection from zero power
+## NEACRP ejections from zero power
 
 `python neacrp/study.py A1 --transient --coupling updated --burst 1.0`
 
-| step to 1 s, ms | peak | time, s | 5 s power | 5 s Doppler, C |
-|---|---|---|---|---|
-| 5 | 0.745 | 0.500 | 0.1979 | 324.61 |
-| 2.5 | 0.733 | 0.510 | 0.1974 | 324.45 |
-| 1.25 | 0.727 | 0.518 | 0.1972 | 324.37 |
-| PANTHER 1993 | 1.18 | 0.560 | 0.196 | 324.30 |
-| PANTHER 1997 | 1.27 | 0.538 | 0.197 | 324.90 |
+16 layers. `--burst 0.5` for C1.
 
-**The peak is about 40% low and the cause is not known.** The time step is not
-it, and the ejected worth is 819.8 pcm against 821.8. The rod is worth only
-60 pcm more than the delayed fraction, so the peak is very sensitive.
+| case | first steps, ms | peak | time, s | 5 s power | 5 s Doppler, C |
+|---|---|---|---|---|---|
+| A1 | 5 | 1.362 | 0.515 | 0.1990 | 326.08 |
+| A1 | 2.5 | 1.336 | 0.528 | 0.1986 | 325.95 |
+| A1 | 1.25 | 1.324 | 0.534 | 0.1984 | 325.88 |
+| A1 | PANTHER 1993 | 1.18 | 0.560 | 0.196 | 324.30 |
+| A1 | PANTHER 1997 | 1.27 | 0.538 | 0.197 | 324.90 |
+| B1 | 5 | 2.449 | 0.505 | 0.3246 | 352.21 |
+| B1 | 2.5 | 2.401 | 0.518 | 0.3241 | 352.01 |
+| B1 | PANTHER 1993, 1997 | 2.44, 2.32 | | | |
+| C1 | 5 | 5.184 | 0.235 | 0.1493 | 317.38 |
+| C1 | 2.5 | 4.846 | 0.258 | 0.1491 | 317.25 |
+| C1 | PANTHER 1993, 1997 | 4.77, 4.41 | | | |
+
+The B1 and C1 peaks of PANTHER are second hand, as quoted in the paper on the
+[KANT code](https://www.sciencedirect.com/science/article/pii/S1738573323000955),
+and are not checked against the original tables.
+
+- The scheme is first order. Assuming that, the peaks go to about 1.31, 2.35
+  and 4.5 at zero step.
+- **The coolant's heat capacity decides these peaks.** A coolant that stores no
+  heat gives 0.745, 1.324 and 2.071 at 5 ms, and a coolant held at its initial
+  state 1.642, 2.944 and 5.933. Directly deposited heat, 1.9% of the power,
+  thins the coolant at once if nothing stores it.
+- 40 pellet rings instead of 10 move the A1 peak by 0.1%.
+- 4x4 nodes per assembly or 34 layers move the A1 worth by less than 1 pcm.
+- The coupling must be updated. After the A1 ejection and without feedback the
+  power grows at 28.01 1/s updated and 60.9 1/s held, against 27.98 1/s from
+  the static solver.
 
 ## Assembly power
 
@@ -165,5 +187,6 @@ without start-up.
 | NEACRP A2 ejection, 5 s, updated | 53836 | 92.8 | 80.0 | 63 |
 
 Eight threads buy 2.3 times on the static solve and 1.2 to 1.6 on the rest.
-The `wall_s` of the other records was taken with several jobs running and is
+The ejection was timed before the coolant stored heat; its iteration count is
+within 1% of the present one. The `wall_s` of the other records was taken with several jobs running and is
 not a timing.

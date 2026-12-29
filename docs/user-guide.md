@@ -1178,8 +1178,8 @@ for _ in range(200):
 
 Each step runs the neutronics on the thermal state at its start, then
 advances the channel on the power at its end, then calls `apply_state`. The
-feedback lags by a step, so this is first order in `dt`. The coolant stores
-no heat; its transit time is neglected.
+feedback lags by a step, so this is first order in `dt`. The pins and the
+coolant store heat, and the coolant moves up the channel at constant mass flow.
 
 Any solver with an `advance(dt)` method beside the four below can stand in
 for the channel; `openndm.TransientThermalSolver` checks it.
