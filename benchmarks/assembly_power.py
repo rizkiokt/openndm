@@ -20,7 +20,7 @@ from types import ModuleType
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import numpy as np
-from common import IAEA_WIDTHS, benchmark_settings
+from common import IAEA_WIDTHS, benchmark_settings, solver_revision
 
 import openndm
 
@@ -139,6 +139,7 @@ def compare(
     worst = np.unravel_index(np.argmax(np.abs(error)), error.shape)
     return {
         "problem": problem,
+        "solver_revision": solver_revision(),
         "kernel": kernel,
         "subdivide": subdivide,
         "dz_cm": dz,

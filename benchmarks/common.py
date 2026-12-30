@@ -6,9 +6,40 @@ correction to a cross section cannot silently apply to only one of them.
 
 from __future__ import annotations
 
+import subprocess
+from pathlib import Path
+
 import numpy as np
 
 import openndm
+
+SOLVER_SOURCES = ("src", "include", "python", "CMakeLists.txt")
+"""Paths whose content decides what the solver computes."""
+
+
+def solver_revision() -> str | None:
+    """Last commit that touched the solver, ``-dirty`` if it has been edited.
+
+    Describes the checkout, so an installed build must match it. None outside
+    a git checkout.
+    """
+    root = Path(__file__).resolve().parents[1]
+
+    def git(*arguments: str) -> str:
+        command = ["git", "-C", str(root), *arguments, "--", *SOLVER_SOURCES]
+        return subprocess.run(
+            command, capture_output=True, text=True, check=True
+        ).stdout.strip()
+
+    try:
+        commit = git("log", "-1", "--format=%H")
+        edited = git("status", "--porcelain")
+    except (OSError, subprocess.CalledProcessError):
+        return None
+    if not commit:
+        return None
+    return f"{commit}-dirty" if edited else commit
+
 
 IAEA_MATERIALS = {
     "fuel_1": (1.5, 0.4, 0.010, 0.080, 0.135, 0.020),
