@@ -7,7 +7,7 @@ Legend: **done** — implemented and covered by a test. **partial** —
 implemented with a stated limitation. **not started** — the API may name it,
 but nothing behind it works.
 
-Version 0.4.0. Roughly: M0 to M3 of the
+Version 0.6.0. Roughly: M0 to M3 of the
 specification's phase plan, with parts of M5 (steady thermal-hydraulic
 feedback and a coupled boron search), M6 (transients with and without
 feedback, LMW and the NEACRP static cases) and M8 (VTK export).
