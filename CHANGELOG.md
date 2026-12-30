@@ -11,8 +11,11 @@ All notable changes to OpenNDM are recorded here. The format follows
 - **A time series from a transient** (FR-KIN-6, #152). `Transient.history`
   and `CoupledTransient.history` hold one record per step, oldest first, and
   `CoupledTransientStep` gains `peak_temperatures` and `mean_temperatures`,
-  one entry per field the thermal solver names. Dynamic reactivity and
-  writing the series to `statepoint.h5` are still missing.
+  one entry per field the thermal solver names.
+  `write_statepoint(transient=...)` writes the series into the file's
+  `transient` group, and `StatePoint.transient_steps`, `peak_temperatures`
+  and `mean_temperatures` read it back. Dynamic reactivity and node fields at
+  chosen times are still missing.
 - **Nodal coupling updated inside a time step** (FR-KIN-2).
   `Settings.transient_nodal_update` re-solves the two-node problems with the
   time and delayed terms in them, instead of holding the static corrections.

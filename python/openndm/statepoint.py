@@ -19,7 +19,7 @@ import numpy as np
 from .exceptions import InputError
 
 if TYPE_CHECKING:
-    from .model import Model, Result
+    from .model import CoupledTransient, Model, Result, Transient
 
 __all__ = ["STATEPOINT_FORMAT_VERSION", "StatePoint", "write_statepoint"]
 
@@ -28,12 +28,25 @@ STATEPOINT_FORMAT_VERSION = 1
 
 _FILETYPE = "openndm_statepoint"
 
+_STEP_FIELDS = [
+    ("time", "f8"),
+    ("dt", "f8"),
+    ("total_power", "f8"),
+    ("peak_power", "f8"),
+    ("iterations", "i4"),
+    ("inner_iterations", "i4"),
+    ("converged", "?"),
+]
+
+_COUPLED_STEP_FIELDS = [("power", "f8"), ("peak_node_power", "f8")]
+
 
 def write_statepoint(
     path: os.PathLike | str,
     result: Result,
     model: Model,
     *,
+    transient: Transient | CoupledTransient | None = None,
     extra: Mapping[str, Any] | None = None,
 ) -> Path:
     """Write a solve result to ``statepoint.h5``.
@@ -46,6 +59,10 @@ def write_statepoint(
         The object returned by :meth:`openndm.Model.solve`.
     model : Model
         Provides the geometry and library metadata written alongside.
+    transient : Transient or CoupledTransient, optional
+        Driver whose step series is written alongside the solve, normally
+        the one the solve started (FR-KIN-6). Its history is read here, so
+        the file holds the steps taken up to this call.
     extra : mapping of str to scalar, optional
         Additional scalar metadata stored as root attributes, a string going
         in as bytes like every other string in the file. A key that repeats
@@ -69,7 +86,11 @@ def write_statepoint(
     holds ``flux`` of shape ``(n_nodes, n_groups)``, ``power`` of shape
     ``(n_nodes,)``, ``radial_power`` of shape ``(ny, nx)`` and ``axial_power``
     of shape ``(nz,)``, all relative rather than in absolute units.
-    :class:`StatePoint` reads the layout back.
+
+    A ``transient`` group holds the step series as a structured ``steps``
+    dataset, oldest first, and from a coupled transient a
+    ``peak_temperature`` and a ``mean_temperature`` group with one dataset
+    per thermal field, in K. :class:`StatePoint` reads the layout back.
     """
     import h5py
 
@@ -112,7 +133,55 @@ def write_statepoint(
         results.attrs["f_dh"] = result.f_dh
 
         f.create_dataset("iteration_history", data=result.history)
+
+        if transient is not None:
+            _write_transient(f, transient)
     return path
+
+
+def _step_table(
+    history: tuple[Any, ...], coupled: bool
+) -> np.ndarray:
+    """Lay a transient's step records out as one structured array."""
+    fields = _STEP_FIELDS + (_COUPLED_STEP_FIELDS if coupled else [])
+    table = np.zeros(len(history), dtype=fields)
+    for index, record in enumerate(history):
+        neutronics = record.neutronics if coupled else record
+        for name, _ in _STEP_FIELDS:
+            table[name][index] = getattr(neutronics, name)
+        if coupled:
+            table["power"][index] = record.power
+            table["peak_node_power"][index] = record.peak_node_power
+    return table
+
+
+def _write_transient(f: Any, transient: Transient | CoupledTransient) -> None:
+    """Write a driver's step series into the ``transient`` group."""
+    from .model import CoupledTransient
+
+    coupled = isinstance(transient, CoupledTransient)
+    history = transient.history
+    group = f.create_group("transient")
+    group.attrs["n_steps"] = len(history)
+    group.attrs["coupled"] = coupled
+    group.attrs["end_time"] = float(history[-1].time) if history else 0.0
+    group.create_dataset("steps", data=_step_table(history, coupled))
+    if not coupled:
+        return
+    for dataset, attribute in (
+        ("peak_temperature", "peak_temperatures"),
+        ("mean_temperature", "mean_temperatures"),
+    ):
+        fields = group.create_group(dataset)
+        names = getattr(history[0], attribute) if history else {}
+        for name in names:
+            fields.create_dataset(
+                name,
+                data=np.array(
+                    [getattr(record, attribute)[name] for record in history],
+                    dtype=float,
+                ),
+            )
 
 
 class StatePoint:
@@ -246,6 +315,58 @@ class StatePoint:
         copy read from the file on every access.
         """
         return self._f["iteration_history"][()]
+
+    @property
+    def has_transient(self) -> bool:
+        """Whether the file carries a transient step series."""
+        return "transient" in self._f
+
+    @property
+    def transient_steps(self) -> np.ndarray:
+        """Transient step series, shape ``(n_steps,)``, oldest first.
+
+        Structured array with fields ``time`` and ``dt`` in s,
+        ``total_power`` and ``peak_power`` in the units of the library's
+        kappa-fission, the ``iterations`` and ``inner_iterations`` counts and
+        ``converged``. A series from a coupled transient carries ``power``
+        and ``peak_node_power`` in W as well. A copy read from the file on
+        every access.
+
+        Raises
+        ------
+        InputError
+            If the file carries no transient series.
+        """
+        if not self.has_transient:
+            raise InputError(f"{self._path} carries no transient series")
+        return self._f["transient/steps"][()]
+
+    @property
+    def peak_temperatures(self) -> dict[str, np.ndarray]:
+        """Peak temperature per step, K, under each thermal field's name.
+
+        One array of shape ``(n_steps,)`` per field, oldest first. Empty
+        unless the file carries a coupled transient. A copy read from the
+        file on every access.
+        """
+        return self._temperature_series("peak_temperature")
+
+    @property
+    def mean_temperatures(self) -> dict[str, np.ndarray]:
+        """Mean temperature per step, K, under each thermal field's name.
+
+        Unweighted over the thermal solver's nodes, as recorded. Empty
+        unless the file carries a coupled transient. A copy read from the
+        file on every access.
+        """
+        return self._temperature_series("mean_temperature")
+
+    def _temperature_series(self, group: str) -> dict[str, np.ndarray]:
+        """Read one temperature group of the transient series."""
+        path = f"transient/{group}"
+        if path not in self._f:
+            return {}
+        return {name: values[()] for name, values in self._f[path].items()}
 
     @property
     def volumes(self) -> np.ndarray:
