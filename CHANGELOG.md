@@ -37,6 +37,8 @@ All notable changes to OpenNDM are recorded here. The format follows
   omits. Records name the solver revision. New runs of B1 and C1 at 1.25 ms,
   B2 on 66 layers with 5 ms steps to 0.30 s and without rod-tip planes, and
   IAEA-3D with 4x4 nodes and 5 cm layers.
+- `--unrodded` in `openmc_colorset/run.py`, the colorset with fuel in the
+  absorber positions, and its records.
 - Tests for the IAEA fuel assembly count, for the 2D assembly powers against
   ANL-7416, and for refined-mesh eigenvalues to 2 pcm in 2D and 15 pcm in 3D.
 

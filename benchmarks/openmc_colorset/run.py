@@ -10,6 +10,9 @@ reflected sides, and stores the two- and eight-group constants, the
 discontinuity factors and the assembly powers. ``solve`` hands them to OpenNDM
 and pairs every nodal solution with the transport run of the same seed.
 
+``--unrodded`` fills the absorber positions with assembly B's own fuel and
+changes nothing else, which separates the absorber from the 600 K data.
+
 Run ``python run.py transport colorset 0 out/colorset_0.json`` for each of the
 replicates, the same for ``A`` and ``B``, then ``python run.py solve out``.
 OpenMC reads its nuclear data from ``OPENMC_CROSS_SECTIONS``.
@@ -19,11 +22,15 @@ from __future__ import annotations
 
 import argparse
 import json
+import sys
 import time
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
 import numpy as np
+from common import solver_revision
 
 import openndm
 
@@ -62,7 +69,16 @@ STUDENT_95 = 2.570581835636305
 FACES = ("x_min", "x_max", "y_min", "y_max", "z_min", "z_max")
 
 
-def assembly_lattices():
+def pin_layout(name: str, rodded: bool) -> list[list[str]]:
+    """What fills each pin position of one assembly, ``PINS`` by ``PINS``."""
+    rows = [["fuel"] * PINS for _ in range(PINS)]
+    rows[PINS // 2][PINS // 2] = "water"
+    for row, column in ROD_POSITIONS if rodded and name == "B" else ():
+        rows[row][column] = "absorber"
+    return rows
+
+
+def assembly_lattices(rodded: bool = True):
     """Pin lattices of A and B, and the materials they use."""
     import openmc
 
@@ -87,7 +103,7 @@ def assembly_lattices():
 
     materials = [water, absorber]
     hole = openmc.Universe(cells=[openmc.Cell(fill=water)])
-    rod = pin(absorber)
+    shared = {"water": hole, "absorber": pin(absorber)}
     lattices = {}
     for name, densities in FUEL_DENSITIES.items():
         fuel = openmc.Material(name=f"fuel {name}")
@@ -95,14 +111,13 @@ def assembly_lattices():
             fuel.add_nuclide(nuclide, density)
         fuel.set_density("sum")
         materials.append(fuel)
-        rows = [[pin(fuel)] * PINS for _ in range(PINS)]
-        rows[PINS // 2][PINS // 2] = hole
-        for row, column in ROD_POSITIONS if name == "B" else ():
-            rows[row][column] = rod
+        fills = {**shared, "fuel": pin(fuel)}
         lattice = openmc.RectLattice(name=name)
         lattice.pitch = (PIN_PITCH, PIN_PITCH)
         lattice.lower_left = (-0.5 * WIDTH, -0.5 * WIDTH)
-        lattice.universes = rows
+        lattice.universes = [
+            [fills[fill] for fill in row] for row in pin_layout(name, rodded)
+        ]
         lattices[name] = lattice
     return lattices, openmc.Materials(materials)
 
@@ -132,14 +147,16 @@ def group_libraries(geometry, domains, tallies):
     return libraries
 
 
-def transport(problem: str, replicate: int, particles: int, batches: int) -> dict:
+def transport(
+    problem: str, replicate: int, particles: int, batches: int, rodded: bool = True
+) -> dict:
     """One OpenMC run, reduced to what the nodal comparison needs."""
     import openmc
     import openmc.mgxs
 
     import openndm.gc
 
-    lattices, materials = assembly_lattices()
+    lattices, materials = assembly_lattices(rodded)
     alone = problem in lattices
     half_width = 0.5 * WIDTH if alone else WIDTH
     corner = (half_width, half_width, HALF_HEIGHT)
@@ -200,6 +217,9 @@ def transport(problem: str, replicate: int, particles: int, batches: int) -> dic
             powers = statepoint.get_tally(name="assembly power").mean.ravel()
             record = {
                 "problem": problem,
+                "configuration": "rodded" if rodded else "unrodded",
+                "solver_revision": solver_revision(),
+                "openmc_version": openmc.__version__,
                 "replicate": replicate,
                 "seed": settings.seed,
                 "particles": particles,
@@ -280,14 +300,28 @@ def interval(values: list[float]) -> tuple[float, float]:
     return float(sample.mean()), float(half_width)
 
 
+def shared_configuration(records: list[dict]) -> str:
+    """The one configuration all ``records`` were run with.
+
+    Unlabelled records are rodded. Assembly A never holds rods, so its runs
+    serve either configuration and are not checked.
+    """
+    found = {record.get("configuration", "rodded") for record in records}
+    if len(found) != 1:
+        raise ValueError(f"the runs mix configurations: {sorted(found)}")
+    return found.pop()
+
+
 def solve(folder: Path) -> dict:
     """Pair the nodal solutions with the transport runs in ``folder``."""
     rows = []
+    records = []
     for replicate in range(REPLICATES):
         runs = {
             problem: json.loads((folder / f"{problem}_{replicate}.json").read_text())
             for problem in ("colorset", "A", "B")
         }
+        records.extend(runs[problem] for problem in ("colorset", "B"))
         reference = runs["colorset"]
         powers = reference["powers"]
         lower_left_and_upper_right = 0.5 * (powers[0] + powers[3])
@@ -324,7 +358,13 @@ def solve(folder: Path) -> dict:
         "k": interval([row["k"] for row in rows]),
         "power_a": interval([row["power_a"] for row in rows]),
     }
-    return {"reference": reference, "summary": summary, "rows": rows}
+    return {
+        "configuration": shared_configuration(records),
+        "solver_revision": solver_revision(),
+        "reference": reference,
+        "summary": summary,
+        "rows": rows,
+    }
 
 
 def main() -> int:
@@ -336,13 +376,20 @@ def main() -> int:
     run.add_argument("output", type=Path)
     run.add_argument("--particles", type=int, default=20000)
     run.add_argument("--batches", type=int, default=90)
+    run.add_argument("--unrodded", action="store_true")
     pair = commands.add_parser("solve")
     pair.add_argument("folder", type=Path)
     pair.add_argument("--output", type=Path)
     args = parser.parse_args()
 
     if args.command == "transport":
-        record = transport(args.problem, args.replicate, args.particles, args.batches)
+        record = transport(
+            args.problem,
+            args.replicate,
+            args.particles,
+            args.batches,
+            rodded=not args.unrodded,
+        )
         args.output.parent.mkdir(parents=True, exist_ok=True)
         args.output.write_text(json.dumps(record) + "\n")
         print(args.problem, args.replicate, record["k"], record["powers"],
