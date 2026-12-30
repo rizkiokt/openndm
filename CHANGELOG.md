@@ -6,6 +6,10 @@ All notable changes to OpenNDM are recorded here. The format follows
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-30
+
+There is no 0.5.0 release.
+
 ### Added
 
 - **A time series from a transient** (FR-KIN-6, #152). `Transient.history`
@@ -1127,7 +1131,8 @@ Recorded with rationale in `docs/architecture.md`. The substantive ones:
 pybind11 instead of a ctypes-called C API; a purpose-built 7-point sparse
 structure instead of Eigen; numpy views through pybind11 instead of xtensor.
 
-[Unreleased]: https://github.com/rizkiokt/openndm/compare/v0.4.0...HEAD
+[Unreleased]: https://github.com/rizkiokt/openndm/compare/v0.6.0...HEAD
+[0.6.0]: https://github.com/rizkiokt/openndm/compare/v0.4.0...v0.6.0
 [0.4.0]: https://github.com/rizkiokt/openndm/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/rizkiokt/openndm/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/rizkiokt/openndm/compare/v0.1.0...v0.2.0
