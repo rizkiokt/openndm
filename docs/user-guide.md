@@ -1357,6 +1357,21 @@ The layout follows OpenMC's conventions. Use `extra` for the conventions a
 downstream comparison needs — which leakage correction produced the group
 constants, which data library, which branch state.
 
+A transient's step series goes into the same file:
+
+```python
+openndm.write_statepoint("statepoint.h5", result, model, transient=transient)
+
+with openndm.StatePoint("statepoint.h5") as sp:
+    sp.transient_steps["time"], sp.transient_steps["total_power"]
+    sp.peak_temperatures["fuel_temperature"]
+```
+
+`transient_steps` is a structured array holding the steps taken by the time
+the file is written, oldest first. A coupled transient carries `power` and
+`peak_node_power` in W as well, and the peak and mean of every thermal field
+against time.
+
 ### VTK, for ParaView
 
 ```python
