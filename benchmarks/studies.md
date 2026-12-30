@@ -42,7 +42,8 @@ Ejection over 0.1 s, 5 ms steps to 0.2 s and then 50 ms, fully implicit:
 | C2 | 16 | 1.07815 | 1.07554 | 0.100 | 1.03216 | 558.78 |
 
 PANTHER gives a peak of 1.080 at 0.100 s (1993) and 1.083 at 0.095 s (1997)
-for A2, and 1.063 at 0.120 s and 1.064 at 0.100 s for B2. Halving the steps
+for A2, 1.063 at 0.120 s and 1.064 at 0.100 s for B2, and 1.071 at 0.100 s and
+1.073 at 0.095 s for C2. Halving the steps
 moves the 16 layer peaks of A2 and B2 by at most 9e-5. The B2 peak at 0.250 s
 is the first 50 ms step and not physical: with 5 ms steps to 0.30 s on 66
 layers (`--burst 0.30`) the peak is 1.06570 at 0.105 s. Records give both
@@ -101,15 +102,21 @@ With the coolant held, the B2 power settles at 1.0480 after 5 s instead of
 | B1 | 5 | 2.449 | 0.505 | 0.3246 | 352.21 |
 | B1 | 2.5 | 2.401 | 0.518 | 0.3241 | 352.01 |
 | B1 | 1.25 | 2.378 | 0.524 | 0.3238 | 351.90 |
-| B1 | PANTHER 1993, 1997 | 2.44, 2.32 | | | |
+| B1 | PANTHER 1993 | 2.441 | 0.517 | 0.320 | 349.9 |
+| B1 | PANTHER 1997 | 2.32 | 0.523 | 0.320 | |
 | C1 | 5 | 5.184 | 0.235 | 0.1493 | 317.38 |
 | C1 | 2.5 | 4.846 | 0.258 | 0.1491 | 317.25 |
 | C1 | 1.25 | 4.696 | 0.266 | 0.1490 | 317.18 |
-| C1 | PANTHER 1993, 1997 | 4.77, 4.41 | | | |
+| C1 | PANTHER 1993 | 4.773 | 0.268 | 0.146 | 315.9 |
+| C1 | PANTHER 1997 | 4.41 | 0.271 | 0.146 | |
 
-The B1 and C1 peaks of PANTHER are second hand, as quoted in the paper on the
-[KANT code](https://www.sciencedirect.com/science/article/pii/S1738573323000955),
-and are not checked against the original tables.
+PANTHER 1993 is Table 3.2 of NEA/NSC/DOC(93)25. The 1997 values are second
+hand: Knight and Bryce as quoted in Table 5 of Imron, Ann. Nucl. Energy 133
+(2019) 580, which rounds the C2 peak to 1.07. The third decimal of C2 is from
+search extracts of the papers on the
+[KANT](https://www.sciencedirect.com/science/article/pii/S1738573323000955) and
+[ANCK](https://doi.org/10.1080/18811248.2007.9711323) codes, not from the
+original.
 
 - The observed order of the peak over the three steps is 1.07 for A1, 1.03 for
   B1 and 1.18 for C1. Extrapolated to zero step with it, the peaks are 1.313,
