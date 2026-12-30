@@ -1,4 +1,4 @@
-"""The sensitivity study drivers: meshes, peaks and coolant mass."""
+"""The sensitivity study drivers: meshes, peaks, coolant mass and the colorset."""
 
 from __future__ import annotations
 
@@ -29,6 +29,7 @@ def _load(folder, script):
 
 
 study = _load("neacrp", "study")
+colorset = _load("openmc_colorset", "run")
 
 
 @pytest.mark.parametrize("case", ["A2", "B2", "C2"])
@@ -101,3 +102,59 @@ def test_a_thinning_coolant_expels_the_mass_it_loses(inventory):
 
 def test_the_core_mean_weights_channels_by_area(inventory):
     assert inventory.core_mean(np.array([3.0, 0.0])) == pytest.approx(1.0)
+
+
+def _count(layout, fill):
+    return sum(row.count(fill) for row in layout)
+
+
+def test_the_rodded_layout_is_the_published_one():
+    layout = colorset.pin_layout("B", rodded=True)
+    absorbers = {
+        (row, column)
+        for row, fills in enumerate(layout)
+        for column, fill in enumerate(fills)
+        if fill == "absorber"
+    }
+    assert absorbers == set(colorset.ROD_POSITIONS)
+    assert layout[4][4] == "water"
+    assert _count(layout, "fuel") == 72
+
+
+def test_removing_the_rods_changes_only_the_rodded_pins():
+    rodded = colorset.pin_layout("B", rodded=True)
+    unrodded = colorset.pin_layout("B", rodded=False)
+    changed = {
+        (row, column)
+        for row in range(colorset.PINS)
+        for column in range(colorset.PINS)
+        if rodded[row][column] != unrodded[row][column]
+    }
+    assert changed == set(colorset.ROD_POSITIONS)
+    assert _count(unrodded, "fuel") == 80
+    assert colorset.pin_layout("A", rodded=True) == colorset.pin_layout(
+        "A", rodded=False
+    )
+
+
+def test_unlabelled_records_are_rodded_and_mixtures_are_refused():
+    assert colorset.shared_configuration([{}, {}]) == "rodded"
+    with pytest.raises(ValueError, match="mix configurations"):
+        colorset.shared_configuration([{}, {"configuration": "unrodded"}])
+
+
+@pytest.mark.parametrize("groups", ["2", "8"])
+def test_the_committed_rodded_solution_is_reproduced(groups):
+    runs = {
+        problem: json.loads(
+            (RECORDS / "b6_openmc" / f"{problem}_0.json").read_text()
+        )
+        for problem in ("A", "B")
+    }
+    constants = [runs[name][f"constants{groups}"][0] for name in ("A", "B")]
+    factors = [runs[name][f"adf{groups}"] for name in ("A", "B")]
+    committed = json.loads((RECORDS / "b6_summary.json").read_text())
+    expected = committed["rows"][0]["variants"][f"{groups}g isolated adf"]
+    solved = colorset.nodal(constants, factors)
+    assert solved["k"] == pytest.approx(expected["k"], abs=1.0e-8)
+    assert solved["power_a"] == pytest.approx(expected["power_a"], abs=1.0e-7)

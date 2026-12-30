@@ -179,6 +179,36 @@ the mean power and k = 1.13869.
 Two groups with discontinuity factors is the worst choice here, and eight
 groups with them the best.
 
+### Without the rods
+
+`openmc_colorset/run.py transport ... --unrodded`
+
+The eight rods replaced by assembly B's own fuel, with everything else the
+same, 600 K data and seeds included. The assembly A runs are shared with the
+rodded case. OpenMC gives assembly A 1.0632 of the mean power and
+k = 1.37257.
+
+| groups | constants from | factors | power of A, % | power of B, % | k, pcm |
+|---|---|---|---|---|---|
+| 2 | colorset | none | +0.37 ± 0.15 | -0.41 ± 0.16 | -27 ± 126 |
+| 2 | colorset | ADF | +0.28 ± 0.16 | -0.32 ± 0.18 | -30 ± 126 |
+| 2 | isolated | none | +0.41 ± 0.18 | -0.46 ± 0.20 | +6 ± 132 |
+| 2 | isolated | ADF | +0.32 ± 0.20 | -0.37 ± 0.23 | +3 ± 134 |
+| 8 | colorset | none | +0.04 ± 0.17 | -0.05 ± 0.20 | -39 ± 120 |
+| 8 | colorset | ADF | -0.06 ± 0.20 | +0.07 ± 0.22 | -42 ± 121 |
+| 8 | isolated | none | +0.07 ± 0.17 | -0.08 ± 0.20 | -9 ± 132 |
+| 8 | isolated | ADF | -0.03 ± 0.20 | +0.04 ± 0.23 | -13 ± 134 |
+
+Change in the power of A from colorset to isolated constants at fixed ADFs,
+paired by seed, percentage points:
+
+| groups | rodded | unrodded |
+|---|---|---|
+| 2 | +2.056 ± 0.049 | +0.044 ± 0.053 |
+| 8 | +0.549 ± 0.020 | +0.029 ± 0.037 |
+
+The environmental effect comes from the rods and not from the 600 K data.
+
 ## Nodal iterations that fail
 
 `python neacrp/coupling_study.py B2 --kernel nem --boron 1186.4`
