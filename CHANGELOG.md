@@ -32,6 +32,11 @@ All notable changes to OpenNDM are recorded here. The format follows
   and ejections over mesh, film coefficient, channels and rod mixing; the A1
   ejection; IAEA-3D and BIBLIS-2D assembly powers against published maps; a
   rodded OpenMC colorset; failing nodal iterations; and timings.
+- Study options and records: `--mesh even` in `neacrp/study.py`, the peak
+  before the steps lengthen and the coolant outflow the constant mass flow
+  omits. Records name the solver revision. New runs of B1 and C1 at 1.25 ms,
+  B2 on 66 layers with 5 ms steps to 0.30 s and without rod-tip planes, and
+  IAEA-3D with 4x4 nodes and 5 cm layers.
 - Tests for the IAEA fuel assembly count, for the 2D assembly powers against
   ANL-7416, and for refined-mesh eigenvalues to 2 pcm in 2D and 15 pcm in 3D.
 

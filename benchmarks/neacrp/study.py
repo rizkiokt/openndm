@@ -24,6 +24,7 @@ from dataclasses import dataclass
 from itertools import pairwise
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import neacrp_build as build
@@ -31,6 +32,7 @@ import neacrp_data as deck
 import neacrp_reference as reference
 import numpy as np
 import run as steady
+from common import solver_revision
 
 import openndm
 
@@ -69,6 +71,12 @@ INVERSE_VELOCITY = (1.0 / 0.28e8, 1.0 / 0.44e6)
 FUEL_DENSITY = 10412.0 * (1.0 - 0.01248)
 """Pellet density less dishing, kg/m^3. NEACRP-L-335 Section 2.7."""
 
+FINE_STEP = 0.005
+"""Unrefined step while the rod leaves and the power peaks, s."""
+
+COARSE_STEP = 0.05
+"""Unrefined step afterwards, s."""
+
 CLAD_DENSITY = 6600.0
 """Cladding density, kg/m^3. NEACRP-L-335 Section 2.7."""
 
@@ -83,11 +91,12 @@ class Options:
         NEACRP case, ``A1`` to ``C2``.
     kernel : str
         Nodal kernel.
-    mesh : {'base', 'graded', 'inserted'}
-        Deck layers; layers split evenly on each side of every rod tip; or
-        layers split evenly with the tips added as extra planes.
+    mesh : {'base', 'graded', 'inserted', 'even'}
+        Deck layers; layers split evenly on each side of every rod tip;
+        layers split evenly with the tips added as extra planes; or layers
+        split evenly with no regard to the tips.
     split : int
-        Subdivisions of each deck layer on the last two meshes.
+        Subdivisions of each deck layer on every mesh but ``base``.
     rings : int
         Pellet rings.
     film : float
@@ -141,14 +150,12 @@ def axial_planes(case: str, mesh: str, split: int) -> np.ndarray:
     edges = np.r_[0.0, np.cumsum(build.geometry_of(case)["dz"])]
     if mesh == "base":
         return edges
+    regular = [np.linspace(lo, hi, split + 1) for lo, hi in pairwise(edges)]
+    if mesh == "even":
+        return np.unique(np.round(np.concatenate(regular), 9))
     tips = [tip for tip in rod_tips(case) if tip < edges[-1]]
     if mesh == "inserted":
-        regular = [
-            np.linspace(lo, hi, split + 1)
-            for lo, hi in pairwise(edges)
-        ]
-        planes = np.unique(np.round(np.concatenate([*regular, tips]), 9))
-        return planes
+        return np.unique(np.round(np.concatenate([*regular, tips]), 9))
     planes = [0.0]
     for lo, hi in pairwise(edges):
         for end in [*(tip for tip in tips if lo < tip < hi), hi]:
@@ -169,6 +176,64 @@ def use_axial_mesh(case: str, planes: np.ndarray) -> None:
     data["dz"] = np.diff(planes).tolist()
     data["z_div"] = [1] * parent.size
     setattr(deck, name, data)
+
+
+class CoolantInventory:
+    """Coolant mass of the heated channels, and the outflow the model omits.
+
+    The channel model holds the mass flow constant. Continuity needs a channel
+    whose coolant thins to expel the difference; :meth:`expelled_flow` is that
+    difference, which measures the approximation and changes nothing.
+
+    Parameters
+    ----------
+    mesh : openndm.Geometry
+        Thermal mesh.
+    fuelled : np.ndarray
+        Whether each node holds fuel, ``(n_nodes,)``. A channel is heated if
+        any of its nodes is; its axial reflectors count towards its mass.
+    flow_area : float
+        Coolant area of one channel, m^2.
+    mass_flow : float
+        Inlet flow of one channel, kg/s.
+    """
+
+    def __init__(
+        self,
+        mesh: openndm.Geometry,
+        fuelled: np.ndarray,
+        flow_area: float,
+        mass_flow: float,
+    ) -> None:
+        k, j, i = lattice_indices(mesh)
+        height_cm = np.asarray(mesh.dz)[k]
+        column = j * mesh.shape[2] + i
+        self._column = column
+        self._heated = np.unique(column[fuelled])
+        self._coolant_volume = flow_area * 0.01 * height_cm
+        self._mass_flow = mass_flow
+        area = np.asarray(mesh.volumes) / height_cm
+        _, first = np.unique(column, return_index=True)
+        self._area = area[first][np.isin(column[first], self._heated)]
+
+    def masses(self, density: np.ndarray) -> np.ndarray:
+        """Coolant mass per heated channel, kg, from node densities, kg/m^3."""
+        held = np.bincount(self._column, weights=density * self._coolant_volume)
+        return held[self._heated]
+
+    def expelled_flow(
+        self, before: np.ndarray, after: np.ndarray, dt: float
+    ) -> np.ndarray:
+        """Omitted outflow over the inlet flow, ``(n_heated,)``.
+
+        ``before`` and ``after`` are the :meth:`masses` around a step of
+        ``dt`` seconds. Positive for a coolant that expands.
+        """
+        return (before - after) / (dt * self._mass_flow)
+
+    def core_mean(self, values: np.ndarray) -> float:
+        """Average over the heated channels, weighted by their area."""
+        return float(np.average(values, weights=self._area))
 
 
 class Channels:
@@ -230,6 +295,9 @@ class Channels:
         self._volumes = np.asarray(mesh.volumes, dtype=float)
         self._fixed_coolant = options.fixed_coolant
         self._pin_state = None
+        self.inventory = CoolantInventory(
+            mesh, self._fuelled, pins.flow_area, card["mass_flow"]
+        )
 
     def set_heat_source(self, q: np.ndarray) -> None:
         gathered = np.bincount(self._target, weights=q, minlength=self._n_mesh)
@@ -259,6 +327,11 @@ class Channels:
     def get_densities(self) -> dict[str, np.ndarray]:
         density = self.channel.get_densities()["moderator_density"]
         return {"moderator_density": density[self._target]}
+
+    def coolant_masses(self) -> np.ndarray:
+        """Coolant in each heated channel now, kg, ``(n_heated,)``."""
+        density = self.channel.get_densities()["moderator_density"]
+        return self.inventory.masses(density)
 
     def mean_doppler(self) -> float:
         """Fuel volume-average Doppler temperature, C."""
@@ -302,6 +375,7 @@ class Core:
         case = options.case
         planes = axial_planes(case, options.mesh, options.split)
         use_axial_mesh(case, planes)
+        self.planes = planes
         self.card = deck.CASES[case]
         self.geometry, self.base = build.per_node_geometry(case)
         k, j, i = lattice_indices(self.geometry)
@@ -463,13 +537,48 @@ def final_power(core: Core, expected: float) -> dict:
     raise RuntimeError(f"the power search stopped at P={p1}, k={k1}")
 
 
+def step_schedule(refine: float, burst: float, end: float) -> list[tuple]:
+    """Step stages as ``(start, stop, step length, step count)``, s.
+
+    Steps are ``5 ms / refine`` until ``burst`` and ``50 ms / refine`` after.
+    """
+    stages = []
+    for start, stop, base_step in (
+        (0.0, burst, FINE_STEP),
+        (burst, end, COARSE_STEP),
+    ):
+        count = round((stop - start) * refine / base_step)
+        stages.append((start, stop, (stop - start) / count, count))
+    return stages
+
+
+def transient_peaks(history: list[list], burst: float) -> dict:
+    """Highest power overall, and the highest before the steps lengthen.
+
+    The first long step can raise the power on its own, so the two maxima can
+    lie at different times.
+    """
+    fine = [row for row in history if row[0] <= burst + 1.0e-9]
+    highest = max(history, key=lambda row: row[1])
+    early = max(fine, key=lambda row: row[1])
+    return {
+        "peak_power": highest[1],
+        "peak_time_s": highest[0],
+        "early_peak_power": early[1],
+        "early_peak_time_s": early[0],
+    }
+
+
 def eject_in_time(
     core: Core, refine: float, update: bool, end: float = 5.0, burst: float = 0.2
 ) -> dict:
     """Follow the ejection from the critical state for ``end`` seconds.
 
-    Steps are ``5 ms / refine`` until ``burst`` seconds and
-    ``50 ms / refine`` afterwards.
+    Steps follow :func:`step_schedule`. Rows of ``history`` hold the time, s,
+    the power over the case's rated power, the mean Doppler temperature, C,
+    and the iterations. Rows of ``coolant_history`` hold the time, s, the
+    coolant mass over its initial value, and the core mean and largest
+    magnitude of :meth:`CoolantInventory.expelled_flow`.
     """
     core.restore()
     core.write_library()
@@ -494,13 +603,13 @@ def eject_in_time(
     history = [
         [0.0, core.card["percent"] / 100.0, core.thermal.mean_doppler(), 0]
     ]
+    inventory = core.thermal.inventory
+    initial_mass = held = core.thermal.coolant_masses()
+    coolant_history = [[0.0, 1.0, 0.0, 0.0]]
+    stages = step_schedule(refine, burst, end)
     clock = time.perf_counter()
-    now = 0.0
-    for stop, base_step in ((burst, 0.005), (end, 0.05)):
-        begin = now
-        count = round((stop - begin) * refine / base_step)
+    for begin, _, dt, count in stages:
         for index in range(1, count + 1):
-            dt = (stop - begin) / count
             now = begin + index * dt
             travelled = min(now / EJECTION_TIME, 1.0)
             core.positions[core.ejected] = start + (WITHDRAWN - start) * travelled
@@ -514,17 +623,28 @@ def eject_in_time(
                     step.neutronics.iterations,
                 ]
             )
-    peak = max(history, key=lambda row: row[1])
+            previous, held = held, core.thermal.coolant_masses()
+            expelled = inventory.expelled_flow(previous, held, dt)
+            coolant_history.append(
+                [
+                    now,
+                    inventory.core_mean(held) / inventory.core_mean(initial_mass),
+                    inventory.core_mean(expelled),
+                    float(expelled[np.argmax(np.abs(expelled))]),
+                ]
+            )
     return {
         "refine": refine,
         "updated_coupling": update,
-        "peak_power": peak[1],
-        "peak_time_s": peak[0],
+        "burst_s": burst,
+        "steps_s": [[stop, dt] for _, stop, dt, _ in stages],
+        **transient_peaks(history, burst),
         "end_power": history[-1][1],
         "end_doppler_C": history[-1][2],
         "iterations": int(sum(row[3] for row in history)),
         "wall_s": time.perf_counter() - clock,
         "history": history,
+        "coolant_history": coolant_history,
     }
 
 
@@ -537,9 +657,12 @@ def run_case(options: Options, args: argparse.Namespace) -> dict:
     search = core.search_boron(guess)
     record = {
         "options": vars(options),
+        "solver_revision": solver_revision(),
         "nodes": core.geometry.n_nodes,
         "fuel_layers": core.fuel_layers,
         "widths_cm": core.widths,
+        "planes_cm": core.planes.tolist(),
+        "rod_tips_cm": rod_tips(options.case),
         "boron_ppm": search.boron,
         "k_eff": search.result.k_eff,
         "f_q": search.result.f_q,
@@ -588,6 +711,8 @@ def summary(record: dict) -> str:
         lines.append(
             f"refine {t['refine']} updated {t['updated_coupling']} "
             f"peak {t['peak_power']:.5f} at {t['peak_time_s']:.4f} s, "
+            f"to {t['burst_s']:g} s {t['early_peak_power']:.5f} "
+            f"at {t['early_peak_time_s']:.4f} s, "
             f"5 s {t['end_power']:.5f} {t['end_doppler_C']:.2f} C, "
             f"{t['iterations']} iterations, {t['wall_s']:.0f} s"
         )
@@ -600,7 +725,7 @@ def main() -> int:
     parser.add_argument("case", choices=tuple(EJECTED_BANK))
     parser.add_argument("--kernel", default="sanm")
     parser.add_argument(
-        "--mesh", choices=("base", "graded", "inserted"), default="base"
+        "--mesh", choices=("base", "graded", "inserted", "even"), default="base"
     )
     parser.add_argument("--split", type=int, default=1)
     parser.add_argument("--rings", type=int, default=10)

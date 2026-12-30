@@ -3,7 +3,10 @@
 What the results depend on, beyond the reference comparisons in
 [`README.md`](README.md). The records are in `results/`. SANM unless stated.
 "Held" and "updated" refer to the nodal coupling correction inside a time step,
-`Settings.transient_nodal_update`.
+`Settings.transient_nodal_update`. Records carry `solver_revision`, the last
+commit that changed the solver; those without it were run at `9582815` or
+earlier. C1 at 2.5 ms gives the same history at `9582815` and `f9ac4d0` to
+3e-14.
 
 ## NEACRP at full power
 
@@ -40,9 +43,27 @@ Ejection over 0.1 s, 5 ms steps to 0.2 s and then 50 ms, fully implicit:
 
 PANTHER gives a peak of 1.080 at 0.100 s (1993) and 1.083 at 0.095 s (1997)
 for A2, and 1.063 at 0.120 s and 1.064 at 0.100 s for B2. Halving the steps
-moves the 16 layer peaks of A2 and B2 by at most 9e-5. The B2 power is flat
-after the ejection, so its peak time is not resolved: 0.250 s is the first
-50 ms step, and with halved steps the peak is at 0.105 s.
+moves the 16 layer peaks of A2 and B2 by at most 9e-5. The B2 peak at 0.250 s
+is the first 50 ms step and not physical: with 5 ms steps to 0.30 s on 66
+layers (`--burst 0.30`) the peak is 1.06570 at 0.105 s. Records give both
+maxima, `peak_power` over the whole history and `early_peak_power` before the
+steps lengthen.
+
+B2 with and without mesh planes at the rod tips, `--mesh graded` against
+`--mesh even`. Peaks are to 0.2 s, updated, and all at 0.105 s:
+
+| layers | tip planes | frozen worth, pcm | at-power worth, pcm | F_Q | peak | 5 s power |
+|---|---|---|---|---|---|---|
+| 16 | no | 31.46 | 93.58 | 2.187 | 1.05814 | 1.03703 |
+| 32 | no | 36.37 | 99.96 | 2.137 | 1.06534 | 1.04016 |
+| 34 | yes | 36.38 | 100.40 | 2.128 | 1.06541 | 1.04037 |
+| 64 | no | 37.17 | 101.82 | 2.128 | 1.06668 | 1.04096 |
+| 66 | yes | 36.56 | 100.69 | 2.127 | 1.06569 | 1.04050 |
+
+Refinement alone recovers most of the change from 16 layers, so tip planes are
+not required for it. They make the result settle: from 34 to 66 layers the
+at-power worth moves by 0.3 pcm, and without them by 1.9 pcm from 32 to 64,
+where the share of the tip node that is rodded changes from 0.79 to 0.58.
 
 One change at a time, 16 layers, updated:
 
@@ -79,17 +100,27 @@ With the coolant held, the B2 power settles at 1.0480 after 5 s instead of
 | A1 | PANTHER 1997 | 1.27 | 0.538 | 0.197 | 324.90 |
 | B1 | 5 | 2.449 | 0.505 | 0.3246 | 352.21 |
 | B1 | 2.5 | 2.401 | 0.518 | 0.3241 | 352.01 |
+| B1 | 1.25 | 2.378 | 0.524 | 0.3238 | 351.90 |
 | B1 | PANTHER 1993, 1997 | 2.44, 2.32 | | | |
 | C1 | 5 | 5.184 | 0.235 | 0.1493 | 317.38 |
 | C1 | 2.5 | 4.846 | 0.258 | 0.1491 | 317.25 |
+| C1 | 1.25 | 4.696 | 0.266 | 0.1490 | 317.18 |
 | C1 | PANTHER 1993, 1997 | 4.77, 4.41 | | | |
 
 The B1 and C1 peaks of PANTHER are second hand, as quoted in the paper on the
 [KANT code](https://www.sciencedirect.com/science/article/pii/S1738573323000955),
 and are not checked against the original tables.
 
-- The scheme is first order. Assuming that, the peaks go to about 1.31, 2.35
-  and 4.5 at zero step.
+- The observed order of the peak over the three steps is 1.07 for A1, 1.03 for
+  B1 and 1.18 for C1. Extrapolated to zero step with it, the peaks are 1.313,
+  2.356 and 4.58; assuming first order, 1.312, 2.355 and 4.55. C1 is not yet
+  in the asymptotic range. At 1.25 ms the peaks are 0.8%, 0.9% and 2.6% above
+  the first set.
+- The constant mass flow omits the outflow of a thinning coolant. At 1.25 ms
+  it reaches 1.2%, 2.0% and 1.6% of the inlet flow averaged over the heated
+  channels of A1, B1 and C1, and 4.1%, 2.9% and 7.9% in the worst channel. At
+  the A1 power peak it is 0.6% and 2.1%. These are the size of the omitted
+  term, not of the error in the power. `coolant_history` holds them per step.
 - **The coolant's heat capacity decides these peaks.** A coolant that stores no
   heat gives 0.745, 1.324 and 2.071 at 5 ms, and a coolant held at its initial
   state 1.642, 2.944 and 5.933. Directly deposited heat, 1.9% of the power,
@@ -114,6 +145,7 @@ ANL-7416 Supplement 2, solution 11-A1-1, Table 3.
 | IAEA-3D | 2x2 | 20 | 22.86 | 0.98 | 0.79 |
 | IAEA-3D | 2x2 | 10 | 22.82 | 0.95 | 0.85 |
 | IAEA-3D | 4x4 | 10 | 13.48 | 0.41 | 0.40 |
+| IAEA-3D | 4x4 | 5 | 13.46 | 0.41 | 0.41 |
 | BIBLIS-2D | deck mesh | | 22.94 | 0.89 | 0.25 |
 | BIBLIS-2D | 2 per deck node | | 3.34 | 0.09 | 0.10 |
 | BIBLIS-2D | 4 per deck node | | 0.75 | 0.10 | 0.10 |
