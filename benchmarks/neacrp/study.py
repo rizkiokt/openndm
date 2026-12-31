@@ -23,6 +23,7 @@ import time
 from dataclasses import dataclass
 from itertools import pairwise
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -35,6 +36,9 @@ import run as steady
 from common import solver_revision
 
 import openndm
+
+if TYPE_CHECKING:
+    from numpy.typing import ArrayLike
 
 EJECTED_BANK = {"A1": 1, "A2": 1, "B1": 3, "B2": 3, "C1": 8, "C2": 8}
 """Ejected bank, NEACRP-L-335 Figures 3.1 to 3.6 against the deck's maps."""
@@ -111,6 +115,11 @@ class Options:
         Hold the coolant at its initial state through the transient.
     dhat_limit : float
         Cap on the coupling correction.
+    radial : int
+        Nodes per assembly side.
+    coolant : {'average', 'upwind'}
+        Coolant enthalpy of a layer: the mean of its inlet and outlet, as the
+        solver has it, or its outlet value.
     """
 
     case: str
@@ -124,6 +133,8 @@ class Options:
     driver: bool = False
     fixed_coolant: bool = False
     dhat_limit: float = 10.0
+    radial: int = 2
+    coolant: str = "average"
 
 
 def tight_settings(**overrides: object) -> openndm.Settings:
@@ -178,6 +189,70 @@ def use_axial_mesh(case: str, planes: np.ndarray) -> None:
     setattr(deck, name, data)
 
 
+def use_radial_mesh(case: str, nodes: int) -> None:
+    """Put ``nodes`` nodes on every assembly side for this process.
+
+    Half assemblies on a symmetry line take half as many, but at least one.
+    """
+    name = f"{deck.CASES[case]['geometry']}_GEOMETRY"
+    data = copy.deepcopy(getattr(deck, name))
+    for axis in ("x", "y"):
+        widths = data[f"d{axis}"]
+        whole = max(widths)
+        data[f"{axis}_div"] = [
+            nodes if np.isclose(width, whole) else max(1, nodes // 2)
+            for width in widths
+        ]
+    setattr(deck, name, data)
+
+
+def printed_banks(case: str) -> np.ndarray:
+    """Bank of every assembly, rows from low to high y, 0 without a rod."""
+    return np.asarray(deck.CASES[case]["bank_map"], dtype=int)[::-1, :]
+
+
+class UpwindChannel(openndm.ChannelModel):
+    """A channel whose layers hold coolant at their outlet enthalpy.
+
+    The solver's channel gives a layer the mean of its inlet and outlet. This
+    one is the donor cell form of the same balance, first order in the layer
+    height. It exists to measure that choice.
+    """
+
+    def _integrate(
+        self,
+        heat: np.ndarray,
+        stored: ArrayLike = 0.0,
+        carried: ArrayLike = 0.0,
+    ) -> None:
+        """Integrate a heat input per node, W, up every channel.
+
+        Arguments are those of :class:`openndm.ChannelModel`.
+        """
+        per_channel = self._gather(heat)
+        stored = np.broadcast_to(stored, per_channel.shape)
+        source = per_channel + carried
+        layers = np.empty_like(per_channel)
+        inlet = self._inlet_enthalpy()
+        entering = np.full(self._mass_flow.shape, inlet)
+        for plane in range(per_channel.shape[1]):
+            net = source[:, plane] - stored[:, plane] * entering
+            entering = entering + net / (self._mass_flow + stored[:, plane])
+            layers[:, plane] = entering
+        self._outlet_enthalpy = entering
+        self._enthalpy = self._scatter(layers, fill=inlet)
+        (
+            self._temperature,
+            self._density,
+            self._quality,
+            self._void_fraction,
+        ) = self._invert(self._enthalpy)
+
+
+CHANNEL_MODELS = {"average": openndm.ChannelModel, "upwind": UpwindChannel}
+"""Channel class of every ``Options.coolant``."""
+
+
 class CoolantInventory:
     """Coolant mass of the heated channels, and the outflow the model omits.
 
@@ -210,6 +285,7 @@ class CoolantInventory:
         column = j * mesh.shape[2] + i
         self._column = column
         self._heated = np.unique(column[fuelled])
+        self.heated_nodes = np.isin(column, self._heated)
         self._coolant_volume = flow_area * 0.01 * height_cm
         self._mass_flow = mass_flow
         area = np.asarray(mesh.volumes) / height_cm
@@ -273,6 +349,7 @@ class Channels:
         )
         mesh = build.coarse_geometry(case)
         rows, columns = build.assembly_columns(case)
+        assembly_rows, assembly_columns = rows, columns
         if options.channels == "node":
             mesh = build.build_geometry(case)
             rows, columns = np.arange(rows.size), np.arange(columns.size)
@@ -281,7 +358,7 @@ class Channels:
         self._target = mesh_map[k, rows[j], columns[i]]
         self._n_mesh = mesh.n_nodes
         self._to_whole_assembly = whole_assembly_factor(case, mesh)
-        self.channel = openndm.ChannelModel(
+        self.channel = CHANNEL_MODELS[options.coolant](
             mesh,
             pins,
             mass_flow=card["mass_flow"],
@@ -298,6 +375,12 @@ class Channels:
         self.inventory = CoolantInventory(
             mesh, self._fuelled, pins.flow_area, card["mass_flow"]
         )
+        self._layer, row, column = lattice_indices(mesh)
+        if options.channels == "node":
+            row, column = assembly_rows[row], assembly_columns[column]
+        self._row, self._column = row, column
+        banks = printed_banks(case)[row, column]
+        self._ejected = banks == EJECTED_BANK[case]
 
     def set_heat_source(self, q: np.ndarray) -> None:
         gathered = np.bincount(self._target, weights=q, minlength=self._n_mesh)
@@ -332,6 +415,30 @@ class Channels:
         """Coolant in each heated channel now, kg, ``(n_heated,)``."""
         density = self.channel.get_densities()["moderator_density"]
         return self.inventory.masses(density)
+
+    def enthalpy_profiles(self) -> tuple[np.ndarray, np.ndarray]:
+        """Coolant enthalpy per layer, kJ/kg, two arrays of ``(n_layers,)``.
+
+        The first averages every heated channel, the second the channels of
+        the ejected assembly, both by area.
+        """
+        enthalpy = 0.001 * self.channel.enthalpy
+        heated = self.inventory.heated_nodes
+        return tuple(
+            np.bincount(self._layer, weights=self._volumes * chosen * enthalpy)
+            / np.bincount(self._layer, weights=self._volumes * chosen)
+            for chosen in (heated, self._ejected)
+        )
+
+    def hottest_cladding(self) -> list:
+        """Highest cladding surface temperature, C, its layer, row and column.
+
+        Layers count from the bottom reflector, assemblies from low y and x.
+        """
+        surface = self._pin_state.clad_outer
+        node = int(np.argmax(surface))
+        place = (self._layer[node], self._row[node], self._column[node])
+        return [float(surface[node]) - 273.15, *(int(index) for index in place)]
 
     def mean_doppler(self) -> float:
         """Fuel volume-average Doppler temperature, C."""
@@ -373,7 +480,9 @@ class Core:
     def __init__(self, options: Options) -> None:
         self.options = options
         case = options.case
+        deck_planes = axial_planes(case, "base", 1)
         planes = axial_planes(case, options.mesh, options.split)
+        use_radial_mesh(case, options.radial)
         use_axial_mesh(case, planes)
         self.planes = planes
         self.card = deck.CASES[case]
@@ -381,9 +490,12 @@ class Core:
         k, j, i = lattice_indices(self.geometry)
         self._low, self._high = planes[:-1][k], planes[1:][k]
         data = build.geometry_of(case)
-        printed = np.asarray(self.card["bank_map"], dtype=int)[::-1, :]
         rows, columns = build.assembly_columns(case)
-        self._bank = printed[rows[j], columns[i]]
+        self._bank = printed_banks(case)[rows[j], columns[i]]
+        self.layer = k
+        self.deck_layer = np.searchsorted(deck_planes, 0.5 * (self._low + self._high))
+        self.assembly = rows[j] * len(data["x_div"]) + columns[i]
+        self.column = j * self.geometry.shape[2] + i
         self.fuel_layers = int(np.sum((planes[1:] > 30.001) & (planes[1:] < 397.301)))
         self.widths = data["dz"]
         self.positions = np.array(self.card["positions"], dtype=float)
@@ -414,6 +526,43 @@ class Core:
         absorber[reflector, :, 2:4] = 0.0
         self._absorber = absorber
         self._driver = np.broadcast_to(DRIVER_DELTA, absorber.shape)
+
+    @property
+    def state(self) -> tuple[np.ndarray, ...]:
+        """Doppler and moderator temperature, K, and density, g/cm^3, per node.
+
+        Setting it leaves the library as it was until :meth:`write_library`.
+        """
+        return self._state
+
+    @state.setter
+    def state(self, fields: tuple[np.ndarray, ...]) -> None:
+        self._state = fields
+
+    @property
+    def fuelled(self) -> np.ndarray:
+        """Whether each node holds fuel, ``(n_nodes,)``."""
+        return ~np.isin(self.base, build.REFLECTOR)
+
+    def peaking(self, result: openndm.Result) -> dict:
+        """Peaking factors of nodes and of whole assemblies.
+
+        ``f_xy`` collapses the height, ``f_q`` keeps the layers of the mesh and
+        ``f_q_deck_layers`` those of the deck.
+        """
+        volumes = np.asarray(self.geometry.volumes)
+        n_assemblies = self.assembly.max() + 1
+        regions = {
+            "f_xy_node": self.column,
+            "f_xy_assembly": self.assembly,
+            "f_q_assembly": self.layer * n_assemblies + self.assembly,
+            "f_q_deck_layers": self.deck_layer * n_assemblies + self.assembly,
+        }
+        power = np.asarray(result.power)
+        return {
+            name: peaking_factor(power, volumes, self.fuelled, region)
+            for name, region in regions.items()
+        }
 
     @property
     def ejected(self) -> int:
@@ -515,6 +664,21 @@ class Core:
         self.positions[self.ejected] = self.card["positions"][self.ejected]
 
 
+def peaking_factor(
+    density: np.ndarray, volumes: np.ndarray, fuelled: np.ndarray, region: np.ndarray
+) -> float:
+    """Highest regional mean power density over that of all the fuel.
+
+    Every argument has one entry per node; ``region`` numbers what a node
+    belongs to. Nodes without fuel count in neither mean.
+    """
+    weights = volumes * fuelled
+    volume = np.bincount(region, weights=weights)
+    power = np.bincount(region, weights=weights * density)
+    held = volume > 0.0
+    return float((power[held] / volume[held]).max() * volume.sum() / power.sum())
+
+
 def pcm(k_in: float, k_out: float) -> float:
     """Reactivity between two eigenvalues, pcm."""
     return 1.0e5 * (1.0 / k_in - 1.0 / k_out)
@@ -569,6 +733,22 @@ def transient_peaks(history: list[list], burst: float) -> dict:
     }
 
 
+def saturation_celsius() -> float:
+    """Saturation temperature at the system pressure, C."""
+    water = openndm.IF97Water()
+    return float(water.saturation_temperature(build.PRESSURE)) - 273.15
+
+
+def enthalpy_row(thermal: Channels, now: float) -> dict:
+    """Enthalpy profiles at one time, kJ/kg, bottom to top."""
+    core_mean, ejected = thermal.enthalpy_profiles()
+    return {
+        "time_s": now,
+        "core_mean_kJ_kg": core_mean.round(4).tolist(),
+        "ejected_assembly_kJ_kg": ejected.round(4).tolist(),
+    }
+
+
 def eject_in_time(
     core: Core, refine: float, update: bool, end: float = 5.0, burst: float = 0.2
 ) -> dict:
@@ -578,7 +758,10 @@ def eject_in_time(
     the power over the case's rated power, the mean Doppler temperature, C,
     and the iterations. Rows of ``coolant_history`` hold the time, s, the
     coolant mass over its initial value, and the core mean and largest
-    magnitude of :meth:`CoolantInventory.expelled_flow`.
+    magnitude of :meth:`CoolantInventory.expelled_flow`. Rows of
+    ``cladding_history`` hold the time and :meth:`Channels.hottest_cladding`,
+    and ``enthalpy_history`` the profiles of :meth:`Channels.enthalpy_profiles`
+    every :data:`FINE_STEP` at most.
     """
     core.restore()
     core.write_library()
@@ -606,6 +789,8 @@ def eject_in_time(
     inventory = core.thermal.inventory
     initial_mass = held = core.thermal.coolant_masses()
     coolant_history = [[0.0, 1.0, 0.0, 0.0]]
+    cladding_history = [[0.0, *core.thermal.hottest_cladding()]]
+    enthalpy_history = [enthalpy_row(core.thermal, 0.0)]
     stages = step_schedule(refine, burst, end)
     clock = time.perf_counter()
     for begin, _, dt, count in stages:
@@ -633,6 +818,10 @@ def eject_in_time(
                     float(expelled[np.argmax(np.abs(expelled))]),
                 ]
             )
+            cladding_history.append([now, *core.thermal.hottest_cladding()])
+            if now - enthalpy_history[-1]["time_s"] > FINE_STEP - 1.0e-9:
+                enthalpy_history.append(enthalpy_row(core.thermal, now))
+    hottest = max(cladding_history, key=lambda row: row[1])
     return {
         "refine": refine,
         "updated_coupling": update,
@@ -641,10 +830,15 @@ def eject_in_time(
         **transient_peaks(history, burst),
         "end_power": history[-1][1],
         "end_doppler_C": history[-1][2],
+        "peak_cladding_C": hottest[1],
+        "peak_cladding_time_s": hottest[0],
+        "saturation_C": saturation_celsius(),
         "iterations": int(sum(row[3] for row in history)),
         "wall_s": time.perf_counter() - clock,
         "history": history,
         "coolant_history": coolant_history,
+        "cladding_history": cladding_history,
+        "enthalpy_history": enthalpy_history,
     }
 
 
@@ -666,6 +860,7 @@ def run_case(options: Options, args: argparse.Namespace) -> dict:
         "boron_ppm": search.boron,
         "k_eff": search.result.k_eff,
         "f_q": search.result.f_q,
+        "peaking": core.peaking(search.result),
         "doppler_C": core.thermal.mean_doppler(),
         "centreline_C": core.thermal.peak_centreline(),
         "threads": os.environ.get("OMP_NUM_THREADS"),
@@ -701,6 +896,7 @@ def summary(record: dict) -> str:
     keys = ("boron_ppm", "f_q", "doppler_C", "centreline_C")
     lines = [f"{record['options']}  layers {record['fuel_layers']}"]
     lines.append("  ".join(f"{key} {record[key]:.4f}" for key in keys))
+    lines.append("  ".join(f"{k} {v:.4f}" for k, v in record["peaking"].items()))
     for key in ("frozen_worth_pcm", "at_power_worth_pcm"):
         if key in record:
             lines.append(f"{key} {record[key]:.3f}")
@@ -714,6 +910,8 @@ def summary(record: dict) -> str:
             f"to {t['burst_s']:g} s {t['early_peak_power']:.5f} "
             f"at {t['early_peak_time_s']:.4f} s, "
             f"5 s {t['end_power']:.5f} {t['end_doppler_C']:.2f} C, "
+            f"cladding {t['peak_cladding_C']:.2f} C "
+            f"at {t['peak_cladding_time_s']:.4f} s, "
             f"{t['iterations']} iterations, {t['wall_s']:.0f} s"
         )
     lines.append(f"wall {record['wall_s']:.0f} s")
@@ -735,6 +933,8 @@ def main() -> int:
     parser.add_argument("--driver", action="store_true")
     parser.add_argument("--fixed-coolant", action="store_true")
     parser.add_argument("--dhat-limit", type=float, default=10.0)
+    parser.add_argument("--radial", type=int, default=2)
+    parser.add_argument("--coolant", choices=tuple(CHANNEL_MODELS), default="average")
     parser.add_argument("--boron", type=float, help="first guess, ppm")
     parser.add_argument("--worth", action="store_true")
     parser.add_argument("--final", action="store_true")

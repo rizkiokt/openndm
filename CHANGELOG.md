@@ -6,6 +6,17 @@ All notable changes to OpenNDM are recorded here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- **Causes of the NEACRP zero power peaks** (`benchmarks/studies.md`): 2x2
+  thermal channels, 32 layers and upwind coolant enthalpy, one at a time, with
+  the cladding surface temperature and the axial enthalpy per step.
+- `neacrp/worth_study.py`: frozen worths per kernel and mesh, with uniform
+  thermal fields, and the importance-weighted ejection.
+- C2 on 34 and 66 layers, and assembly peaking factors at full power.
+- The failing tip meshes with flat axial leakage and with relaxed interior
+  corrections, from a patched solver kept with the records.
+
 ## [0.6.0] - 2026-12-30
 
 There is no 0.5.0 release.

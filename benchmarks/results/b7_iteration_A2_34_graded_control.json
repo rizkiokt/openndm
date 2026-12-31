@@ -1,0 +1,908 @@
+{
+ "case": "A2",
+ "mesh": "graded",
+ "split": 2,
+ "kernel": "nem",
+ "boron_ppm": 1158.8,
+ "state": "coupled",
+ "fuel_layers": 34,
+ "thinnest_layer_cm": 3.8500000000000014,
+ "runs": [
+  {
+   "kernel": "nem",
+   "dhat_limit": 10.0,
+   "outcome": "converged",
+   "history": [
+    {
+     "outer": 10,
+     "residual": 0.04017710994292249,
+     "max_ratio": 6.919941091555699,
+     "group": 2,
+     "axis": "x",
+     "lower_node_ijk": [
+      13,
+      12,
+      0
+     ],
+     "upper_node_ijk": [
+      14,
+      12,
+      0
+     ],
+     "height_cm": 0.0,
+     "layers_cm": [
+      15.0,
+      15.0
+     ],
+     "fuel": {
+      "max_ratio": 0.4362104493133057,
+      "group": 2,
+      "axis": "y",
+      "lower_node_ijk": [
+       12,
+       11,
+       32
+      ],
+      "upper_node_ijk": [
+       12,
+       12,
+       32
+      ],
+      "height_cm": 376.5,
+      "layers_cm": [
+       6.399999999999977,
+       6.399999999999977
+      ]
+     },
+     "at_limit": 0,
+     "above_one": 2070
+    },
+    {
+     "outer": 20,
+     "residual": 0.0023122750490141668,
+     "max_ratio": 6.91941109801875,
+     "group": 2,
+     "axis": "x",
+     "lower_node_ijk": [
+      13,
+      12,
+      0
+     ],
+     "upper_node_ijk": [
+      14,
+      12,
+      0
+     ],
+     "height_cm": 0.0,
+     "layers_cm": [
+      15.0,
+      15.0
+     ],
+     "fuel": {
+      "max_ratio": 0.4361966196418359,
+      "group": 2,
+      "axis": "y",
+      "lower_node_ijk": [
+       12,
+       11,
+       32
+      ],
+      "upper_node_ijk": [
+       12,
+       12,
+       32
+      ],
+      "height_cm": 376.5,
+      "layers_cm": [
+       6.399999999999977,
+       6.399999999999977
+      ]
+     },
+     "at_limit": 0,
+     "above_one": 2070
+    },
+    {
+     "outer": 54,
+     "k_eff": 1.0001552015523485,
+     "max_ratio": 6.919417493249505,
+     "group": 2,
+     "axis": "x",
+     "lower_node_ijk": [
+      13,
+      12,
+      0
+     ],
+     "upper_node_ijk": [
+      14,
+      12,
+      0
+     ],
+     "height_cm": 0.0,
+     "layers_cm": [
+      15.0,
+      15.0
+     ],
+     "fuel": {
+      "max_ratio": 0.43619407429836654,
+      "group": 2,
+      "axis": "x",
+      "lower_node_ijk": [
+       4,
+       4,
+       32
+      ],
+      "upper_node_ijk": [
+       5,
+       4,
+       32
+      ],
+      "height_cm": 376.5,
+      "layers_cm": [
+       6.399999999999977,
+       6.399999999999977
+      ]
+     },
+     "at_limit": 0,
+     "above_one": 2070
+    }
+   ],
+   "largest_seen": 6.919941091555699,
+   "flat_axial_leakage": false,
+   "relaxation": 1.0
+  },
+  {
+   "kernel": "nem",
+   "dhat_limit": 10.0,
+   "outcome": "converged",
+   "history": [
+    {
+     "outer": 10,
+     "residual": 0.040551710302032196,
+     "max_ratio": 6.815748181540925,
+     "group": 2,
+     "axis": "x",
+     "lower_node_ijk": [
+      13,
+      12,
+      0
+     ],
+     "upper_node_ijk": [
+      14,
+      12,
+      0
+     ],
+     "height_cm": 0.0,
+     "layers_cm": [
+      15.0,
+      15.0
+     ],
+     "fuel": {
+      "max_ratio": 0.43593432504873475,
+      "group": 2,
+      "axis": "y",
+      "lower_node_ijk": [
+       12,
+       11,
+       31
+      ],
+      "upper_node_ijk": [
+       12,
+       12,
+       31
+      ],
+      "height_cm": 370.1,
+      "layers_cm": [
+       6.399999999999977,
+       6.399999999999977
+      ]
+     },
+     "at_limit": 0,
+     "above_one": 2110
+    },
+    {
+     "outer": 20,
+     "residual": 0.0023639012281879237,
+     "max_ratio": 6.816595095457699,
+     "group": 2,
+     "axis": "x",
+     "lower_node_ijk": [
+      13,
+      12,
+      0
+     ],
+     "upper_node_ijk": [
+      14,
+      12,
+      0
+     ],
+     "height_cm": 0.0,
+     "layers_cm": [
+      15.0,
+      15.0
+     ],
+     "fuel": {
+      "max_ratio": 0.4359043307471049,
+      "group": 2,
+      "axis": "y",
+      "lower_node_ijk": [
+       12,
+       11,
+       31
+      ],
+      "upper_node_ijk": [
+       12,
+       12,
+       31
+      ],
+      "height_cm": 370.1,
+      "layers_cm": [
+       6.399999999999977,
+       6.399999999999977
+      ]
+     },
+     "at_limit": 0,
+     "above_one": 2110
+    },
+    {
+     "outer": 45,
+     "k_eff": 1.000185006854357,
+     "max_ratio": 6.816581198337401,
+     "group": 2,
+     "axis": "x",
+     "lower_node_ijk": [
+      13,
+      12,
+      0
+     ],
+     "upper_node_ijk": [
+      14,
+      12,
+      0
+     ],
+     "height_cm": 0.0,
+     "layers_cm": [
+      15.0,
+      15.0
+     ],
+     "fuel": {
+      "max_ratio": 0.4359010383549596,
+      "group": 2,
+      "axis": "y",
+      "lower_node_ijk": [
+       12,
+       11,
+       31
+      ],
+      "upper_node_ijk": [
+       12,
+       12,
+       31
+      ],
+      "height_cm": 370.1,
+      "layers_cm": [
+       6.399999999999977,
+       6.399999999999977
+      ]
+     },
+     "at_limit": 0,
+     "above_one": 2110
+    }
+   ],
+   "largest_seen": 6.816595095457699,
+   "flat_axial_leakage": true,
+   "relaxation": 1.0
+  },
+  {
+   "kernel": "nem",
+   "dhat_limit": 10.0,
+   "outcome": "converged",
+   "history": [
+    {
+     "outer": 10,
+     "residual": 0.04223410001826758,
+     "max_ratio": 6.8590798285782935,
+     "group": 2,
+     "axis": "x",
+     "lower_node_ijk": [
+      13,
+      12,
+      0
+     ],
+     "upper_node_ijk": [
+      14,
+      12,
+      0
+     ],
+     "height_cm": 0.0,
+     "layers_cm": [
+      15.0,
+      15.0
+     ],
+     "fuel": {
+      "max_ratio": 0.43601052989034683,
+      "group": 2,
+      "axis": "y",
+      "lower_node_ijk": [
+       12,
+       11,
+       32
+      ],
+      "upper_node_ijk": [
+       12,
+       12,
+       32
+      ],
+      "height_cm": 376.5,
+      "layers_cm": [
+       6.399999999999977,
+       6.399999999999977
+      ]
+     },
+     "at_limit": 0,
+     "above_one": 2064
+    },
+    {
+     "outer": 20,
+     "residual": 0.0024245565061937987,
+     "max_ratio": 6.9190297379645544,
+     "group": 2,
+     "axis": "x",
+     "lower_node_ijk": [
+      13,
+      12,
+      0
+     ],
+     "upper_node_ijk": [
+      14,
+      12,
+      0
+     ],
+     "height_cm": 0.0,
+     "layers_cm": [
+      15.0,
+      15.0
+     ],
+     "fuel": {
+      "max_ratio": 0.43619681162932045,
+      "group": 2,
+      "axis": "y",
+      "lower_node_ijk": [
+       12,
+       11,
+       32
+      ],
+      "upper_node_ijk": [
+       12,
+       12,
+       32
+      ],
+      "height_cm": 376.5,
+      "layers_cm": [
+       6.399999999999977,
+       6.399999999999977
+      ]
+     },
+     "at_limit": 0,
+     "above_one": 2070
+    },
+    {
+     "outer": 51,
+     "k_eff": 1.0001551999128835,
+     "max_ratio": 6.919417628708598,
+     "group": 2,
+     "axis": "x",
+     "lower_node_ijk": [
+      13,
+      12,
+      0
+     ],
+     "upper_node_ijk": [
+      14,
+      12,
+      0
+     ],
+     "height_cm": 0.0,
+     "layers_cm": [
+      15.0,
+      15.0
+     ],
+     "fuel": {
+      "max_ratio": 0.4361940760901999,
+      "group": 2,
+      "axis": "x",
+      "lower_node_ijk": [
+       4,
+       4,
+       32
+      ],
+      "upper_node_ijk": [
+       5,
+       4,
+       32
+      ],
+      "height_cm": 376.5,
+      "layers_cm": [
+       6.399999999999977,
+       6.399999999999977
+      ]
+     },
+     "at_limit": 0,
+     "above_one": 2070
+    }
+   ],
+   "largest_seen": 6.919417628708598,
+   "flat_axial_leakage": false,
+   "relaxation": 0.5
+  },
+  {
+   "kernel": "nem",
+   "dhat_limit": 10.0,
+   "outcome": "converged",
+   "history": [
+    {
+     "outer": 10,
+     "residual": 0.05536369632602298,
+     "max_ratio": 5.191262633104049,
+     "group": 2,
+     "axis": "x",
+     "lower_node_ijk": [
+      15,
+      16,
+      0
+     ],
+     "upper_node_ijk": [
+      16,
+      16,
+      0
+     ],
+     "height_cm": 0.0,
+     "layers_cm": [
+      15.0,
+      15.0
+     ],
+     "fuel": {
+      "max_ratio": 0.39576067990407776,
+      "group": 2,
+      "axis": "y",
+      "lower_node_ijk": [
+       12,
+       11,
+       32
+      ],
+      "upper_node_ijk": [
+       12,
+       12,
+       32
+      ],
+      "height_cm": 376.5,
+      "layers_cm": [
+       6.399999999999977,
+       6.399999999999977
+      ]
+     },
+     "at_limit": 0,
+     "above_one": 1712
+    },
+    {
+     "outer": 20,
+     "residual": 0.002969903092753741,
+     "max_ratio": 6.645980112784681,
+     "group": 2,
+     "axis": "x",
+     "lower_node_ijk": [
+      13,
+      12,
+      0
+     ],
+     "upper_node_ijk": [
+      14,
+      12,
+      0
+     ],
+     "height_cm": 0.0,
+     "layers_cm": [
+      15.0,
+      15.0
+     ],
+     "fuel": {
+      "max_ratio": 0.43320014114787636,
+      "group": 2,
+      "axis": "y",
+      "lower_node_ijk": [
+       12,
+       11,
+       32
+      ],
+      "upper_node_ijk": [
+       12,
+       12,
+       32
+      ],
+      "height_cm": 376.5,
+      "layers_cm": [
+       6.399999999999977,
+       6.399999999999977
+      ]
+     },
+     "at_limit": 0,
+     "above_one": 2038
+    },
+    {
+     "outer": 57,
+     "k_eff": 1.0001552356927774,
+     "max_ratio": 6.919186343829301,
+     "group": 2,
+     "axis": "y",
+     "lower_node_ijk": [
+      4,
+      2,
+      0
+     ],
+     "upper_node_ijk": [
+      4,
+      3,
+      0
+     ],
+     "height_cm": 0.0,
+     "layers_cm": [
+      15.0,
+      15.0
+     ],
+     "fuel": {
+      "max_ratio": 0.43619349224212817,
+      "group": 2,
+      "axis": "x",
+      "lower_node_ijk": [
+       4,
+       4,
+       32
+      ],
+      "upper_node_ijk": [
+       5,
+       4,
+       32
+      ],
+      "height_cm": 376.5,
+      "layers_cm": [
+       6.399999999999977,
+       6.399999999999977
+      ]
+     },
+     "at_limit": 0,
+     "above_one": 2070
+    }
+   ],
+   "largest_seen": 6.919186343829301,
+   "flat_axial_leakage": false,
+   "relaxation": 0.2
+  },
+  {
+   "kernel": "nem",
+   "dhat_limit": 10.0,
+   "outcome": "converged",
+   "history": [
+    {
+     "outer": 10,
+     "residual": 0.07010559713466187,
+     "max_ratio": 3.186523908677253,
+     "group": 2,
+     "axis": "x",
+     "lower_node_ijk": [
+      15,
+      16,
+      0
+     ],
+     "upper_node_ijk": [
+      16,
+      16,
+      0
+     ],
+     "height_cm": 0.0,
+     "layers_cm": [
+      15.0,
+      15.0
+     ],
+     "fuel": {
+      "max_ratio": 0.2926993542765722,
+      "group": 2,
+      "axis": "y",
+      "lower_node_ijk": [
+       12,
+       11,
+       32
+      ],
+      "upper_node_ijk": [
+       12,
+       12,
+       32
+      ],
+      "height_cm": 376.5,
+      "layers_cm": [
+       6.399999999999977,
+       6.399999999999977
+      ]
+     },
+     "at_limit": 0,
+     "above_one": 806
+    },
+    {
+     "outer": 20,
+     "residual": 0.007410754320272316,
+     "max_ratio": 5.232041160744154,
+     "group": 2,
+     "axis": "x",
+     "lower_node_ijk": [
+      15,
+      16,
+      0
+     ],
+     "upper_node_ijk": [
+      16,
+      16,
+      0
+     ],
+     "height_cm": 0.0,
+     "layers_cm": [
+      15.0,
+      15.0
+     ],
+     "fuel": {
+      "max_ratio": 0.3944298352323363,
+      "group": 2,
+      "axis": "y",
+      "lower_node_ijk": [
+       12,
+       11,
+       32
+      ],
+      "upper_node_ijk": [
+       12,
+       12,
+       32
+      ],
+      "height_cm": 376.5,
+      "layers_cm": [
+       6.399999999999977,
+       6.399999999999977
+      ]
+     },
+     "at_limit": 0,
+     "above_one": 1714
+    },
+    {
+     "outer": 100,
+     "residual": 4.937051512642664e-07,
+     "max_ratio": 6.918245667752854,
+     "group": 2,
+     "axis": "y",
+     "lower_node_ijk": [
+      4,
+      2,
+      0
+     ],
+     "upper_node_ijk": [
+      4,
+      3,
+      0
+     ],
+     "height_cm": 0.0,
+     "layers_cm": [
+      15.0,
+      15.0
+     ],
+     "fuel": {
+      "max_ratio": 0.4361901853069127,
+      "group": 2,
+      "axis": "x",
+      "lower_node_ijk": [
+       4,
+       4,
+       32
+      ],
+      "upper_node_ijk": [
+       5,
+       4,
+       32
+      ],
+      "height_cm": 376.5,
+      "layers_cm": [
+       6.399999999999977,
+       6.399999999999977
+      ]
+     },
+     "at_limit": 0,
+     "above_one": 2070
+    },
+    {
+     "outer": 105,
+     "k_eff": 1.0001552857374592,
+     "max_ratio": 6.918673492404769,
+     "group": 2,
+     "axis": "y",
+     "lower_node_ijk": [
+      4,
+      2,
+      0
+     ],
+     "upper_node_ijk": [
+      4,
+      3,
+      0
+     ],
+     "height_cm": 0.0,
+     "layers_cm": [
+      15.0,
+      15.0
+     ],
+     "fuel": {
+      "max_ratio": 0.4361917423808809,
+      "group": 2,
+      "axis": "x",
+      "lower_node_ijk": [
+       4,
+       4,
+       32
+      ],
+      "upper_node_ijk": [
+       5,
+       4,
+       32
+      ],
+      "height_cm": 376.5,
+      "layers_cm": [
+       6.399999999999977,
+       6.399999999999977
+      ]
+     },
+     "at_limit": 0,
+     "above_one": 2070
+    }
+   ],
+   "largest_seen": 6.918673492404769,
+   "flat_axial_leakage": false,
+   "relaxation": 0.1
+  },
+  {
+   "kernel": "nem",
+   "dhat_limit": 10.0,
+   "outcome": "converged",
+   "history": [
+    {
+     "outer": 10,
+     "residual": 0.042825615796633354,
+     "max_ratio": 6.7508008237271016,
+     "group": 2,
+     "axis": "x",
+     "lower_node_ijk": [
+      13,
+      12,
+      0
+     ],
+     "upper_node_ijk": [
+      14,
+      12,
+      0
+     ],
+     "height_cm": 0.0,
+     "layers_cm": [
+      15.0,
+      15.0
+     ],
+     "fuel": {
+      "max_ratio": 0.43577555761895814,
+      "group": 2,
+      "axis": "y",
+      "lower_node_ijk": [
+       12,
+       11,
+       31
+      ],
+      "upper_node_ijk": [
+       12,
+       12,
+       31
+      ],
+      "height_cm": 370.1,
+      "layers_cm": [
+       6.399999999999977,
+       6.399999999999977
+      ]
+     },
+     "at_limit": 0,
+     "above_one": 2100
+    },
+    {
+     "outer": 20,
+     "residual": 0.0024842795003487688,
+     "max_ratio": 6.816306848942558,
+     "group": 2,
+     "axis": "x",
+     "lower_node_ijk": [
+      13,
+      12,
+      0
+     ],
+     "upper_node_ijk": [
+      14,
+      12,
+      0
+     ],
+     "height_cm": 0.0,
+     "layers_cm": [
+      15.0,
+      15.0
+     ],
+     "fuel": {
+      "max_ratio": 0.4359052300317082,
+      "group": 2,
+      "axis": "y",
+      "lower_node_ijk": [
+       12,
+       11,
+       31
+      ],
+      "upper_node_ijk": [
+       12,
+       12,
+       31
+      ],
+      "height_cm": 370.1,
+      "layers_cm": [
+       6.399999999999977,
+       6.399999999999977
+      ]
+     },
+     "at_limit": 0,
+     "above_one": 2110
+    },
+    {
+     "outer": 51,
+     "k_eff": 1.0001850167021606,
+     "max_ratio": 6.816581008781111,
+     "group": 2,
+     "axis": "x",
+     "lower_node_ijk": [
+      13,
+      12,
+      0
+     ],
+     "upper_node_ijk": [
+      14,
+      12,
+      0
+     ],
+     "height_cm": 0.0,
+     "layers_cm": [
+      15.0,
+      15.0
+     ],
+     "fuel": {
+      "max_ratio": 0.4359010362825825,
+      "group": 2,
+      "axis": "x",
+      "lower_node_ijk": [
+       4,
+       4,
+       31
+      ],
+      "upper_node_ijk": [
+       5,
+       4,
+       31
+      ],
+      "height_cm": 370.1,
+      "layers_cm": [
+       6.399999999999977,
+       6.399999999999977
+      ]
+     },
+     "at_limit": 0,
+     "above_one": 2110
+    }
+   ],
+   "largest_seen": 6.816581008781111,
+   "flat_axial_leakage": true,
+   "relaxation": 0.5
+  }
+ ]
+}

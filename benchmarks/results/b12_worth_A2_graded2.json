@@ -1,0 +1,39 @@
+{
+ "options": {
+  "case": "A2",
+  "kernel": "sanm",
+  "mesh": "graded",
+  "split": 2,
+  "rings": 10,
+  "film": 30000.0,
+  "channels": "assembly",
+  "mix": "D",
+  "driver": false,
+  "fixed_coolant": false,
+  "dhat_limit": 10.0,
+  "radial": 2,
+  "coolant": "average"
+ },
+ "solver_revision": "bd03cc35dc088f295f84d3d7d0e5244ec72f35bc",
+ "nodes": 8619,
+ "fuel_layers": 34,
+ "boron_ppm": 1158.8551996165359,
+ "k_eff": 0.9999999555268477,
+ "kernels": {
+  "fdm": {
+   "k_in": 1.0068807631977943,
+   "k_out": 1.0072088980089702,
+   "worth_pcm": 32.35599121813593
+  },
+  "nem": {
+   "k_in": 1.0001497496974963,
+   "k_out": 1.000684517215771,
+   "worth_pcm": 53.43216965908448
+  },
+  "sanm": {
+   "k_in": 0.9999999319072965,
+   "k_out": 1.0005379319354346,
+   "worth_pcm": 53.771081295372895
+  }
+ }
+}

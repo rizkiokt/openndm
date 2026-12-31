@@ -29,6 +29,7 @@ def _load(folder, script):
 
 
 study = _load("neacrp", "study")
+worths = _load("neacrp", "worth_study")
 colorset = _load("openmc_colorset", "run")
 
 
@@ -102,6 +103,99 @@ def test_a_thinning_coolant_expels_the_mass_it_loses(inventory):
 
 def test_the_core_mean_weights_channels_by_area(inventory):
     assert inventory.core_mean(np.array([3.0, 0.0])) == pytest.approx(1.0)
+
+
+def _heated_column(model, layers=4):
+    """One uniformly heated channel, 100 cm tall."""
+    geometry = openndm.Geometry.from_lattice(
+        np.zeros((layers, 1, 1), dtype=int), pitch=(20.0, 20.0, 100.0 / layers)
+    )
+    pins = openndm.PinGeometry(4.1195e-3, 6.8e-5, 5.71e-4, 1.2655e-2, 264, 25)
+    channel = model(
+        geometry,
+        pins,
+        mass_flow=MASS_FLOW,
+        inlet_temperature=560.0,
+        water=openndm.ConstantWater(specific_heat=5000.0),
+        conduction=openndm.PinConduction(
+            pins,
+            fuel_conductivity=openndm.neacrp_fuel_conductivity,
+            clad_conductivity=openndm.neacrp_clad_conductivity,
+            gap_conductance=1.0e4,
+            film_coefficient=3.0e4,
+            fuel_density=10000.0,
+            clad_density=6600.0,
+            fuel_heat_capacity=lambda t: np.full_like(t, 300.0),
+            clad_heat_capacity=lambda t: np.full_like(t, 300.0),
+        ),
+        direct_heating=1.0,
+    )
+    channel.set_heat_source(np.full(layers, 4.0e6 / layers))
+    return channel
+
+
+def test_an_upwind_layer_holds_its_outlet_enthalpy():
+    upwind = _heated_column(study.UpwindChannel)
+    centred = _heated_column(openndm.ChannelModel)
+    upwind.solve()
+    centred.solve()
+    rise = 4.0e6 / MASS_FLOW
+    inlet = upwind.outlet_enthalpy[0] - rise
+    assert upwind.outlet_enthalpy == pytest.approx(centred.outlet_enthalpy)
+    assert upwind.enthalpy - inlet == pytest.approx(rise * np.arange(1, 5) / 4)
+    assert centred.enthalpy - inlet == pytest.approx(rise * (np.arange(4) + 0.5) / 4)
+
+
+def test_an_upwind_step_conserves_energy():
+    channel = _heated_column(study.UpwindChannel)
+    before = channel.enthalpy
+    mass = channel.get_densities()["moderator_density"] * channel.pins.flow_area * 0.25
+    inlet = channel.outlet_enthalpy[0]
+    dt = 0.05
+    channel.advance(dt)
+    stored = mass @ (channel.enthalpy - before)
+    removed = MASS_FLOW * dt * (channel.outlet_enthalpy[0] - inlet)
+    from_pins = 264 * 0.25 * dt * channel.pin_state.surface_heat_rate.sum()
+    assert stored > 0.0
+    assert stored + removed == pytest.approx(4.0e6 * dt + from_pins, rel=1.0e-9)
+
+
+def test_peaking_factors_weight_nodes_by_volume_and_skip_the_reflector():
+    density = np.array([1.0, 3.0, 2.0, 0.0])
+    volumes = np.array([2.0, 1.0, 1.0, 5.0])
+    fuelled = np.array([True, True, True, False])
+    region = np.array([0, 0, 1, 1])
+    peak = study.peaking_factor(density, volumes, fuelled, region)
+    assert peak == pytest.approx(2.0 / (7.0 / 4.0))
+
+
+@pytest.fixture(scope="module")
+def zero_power_core():
+    """A1 at the committed critical boron, solved without feedback.
+
+    The study core rewrites the deck's mesh, which other tests read.
+    """
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(study.deck, "QUARTER_GEOMETRY", study.deck.QUARTER_GEOMETRY)
+        core = study.Core(study.Options("A1"))
+        core.ppm = 564.9904962466301
+        yield core, core.frozen()
+
+
+def test_the_study_core_keeps_the_committed_zero_power_state(zero_power_core):
+    core, result = zero_power_core
+    peaking = core.peaking(result)
+    assert result.k_eff == pytest.approx(1.0, abs=1.0e-6)
+    assert peaking["f_xy_assembly"] == pytest.approx(1.914, abs=5.0e-4)
+    assert peaking["f_q_assembly"] == pytest.approx(2.945, abs=5.0e-4)
+    assert peaking["f_q_deck_layers"] == pytest.approx(peaking["f_q_assembly"])
+
+
+def test_the_ejected_worth_leaves_the_rod_where_it_was(zero_power_core):
+    core, _ = zero_power_core
+    outcome = worths.worth(core, "sanm")
+    assert outcome["worth_pcm"] == pytest.approx(819.816, abs=0.05)
+    assert core.positions[core.ejected] == core.card["positions"][core.ejected]
 
 
 def _count(layout, fill):
