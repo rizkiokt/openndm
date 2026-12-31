@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import math
 import sys
 from pathlib import Path
 
@@ -28,6 +29,7 @@ def _load(folder, script):
     return module
 
 
+mms = _load("analytic", "mms")
 study = _load("neacrp", "study")
 worths = _load("neacrp", "worth_study")
 colorset = _load("openmc_colorset", "run")
@@ -229,6 +231,27 @@ def test_removing_the_rods_changes_only_the_rodded_pins():
     assert colorset.pin_layout("A", rodded=True) == colorset.pin_layout(
         "A", rodded=False
     )
+
+
+def test_the_manufactured_source_is_positive_and_upscatters():
+    assert mms.SCATTER[1, 0] > 0.0
+    for side in (100.0, 4.0):
+        assert (mms.source_amplitudes(side) > 0.0).all()
+
+
+@pytest.mark.parametrize("side", [100.0, 4.0])
+@pytest.mark.parametrize(("kernel", "low", "high"), [
+    ("fdm", 1.8, 2.2), ("nem", 3.0, 5.5), ("sanm", 3.0, 5.5),
+])
+def test_the_upscattering_solution_converges(side, kernel, low, high):
+    errors = [mms.solve(side, nodes, kernel)["l2_error"] for nodes in (8, 16)]
+    assert low < math.log2(errors[0] / errors[1]) < high
+
+
+def test_thin_nodes_reach_the_series_and_agree_with_nem():
+    thin = [mms.solve(0.5, 16, kernel) for kernel in ("nem", "sanm")]
+    assert max(thin[0]["kappa_squared"]) < 1.0e-3
+    assert thin[1]["l2_error"] == pytest.approx(thin[0]["l2_error"], rel=1.0e-3)
 
 
 def test_unlabelled_records_are_rodded_and_mixtures_are_refused():

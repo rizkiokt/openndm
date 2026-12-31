@@ -8,6 +8,8 @@ All notable changes to OpenNDM are recorded here. The format follows
 
 ### Added
 
+- `analytic/mms.py`: a manufactured solution with upscattering and thin nodes.
+- IAEA-3D assembly powers at 8x8 nodes.
 - **Causes of the NEACRP zero power peaks** (`benchmarks/studies.md`): 2x2
   thermal channels, 32 layers and upwind coolant enthalpy, one at a time, with
   the cladding surface temperature and the axial enthalpy per step.
