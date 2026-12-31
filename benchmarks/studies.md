@@ -238,6 +238,7 @@ ANL-7416 Supplement 2, solution 11-A1-1, Table 3.
 | IAEA-3D | 2x2 | 10 | 22.82 | 0.95 | 0.85 |
 | IAEA-3D | 4x4 | 10 | 13.48 | 0.41 | 0.40 |
 | IAEA-3D | 4x4 | 5 | 13.46 | 0.41 | 0.41 |
+| IAEA-3D | 8x8 | 10 | 4.83 | 0.41 | 0.40 |
 | BIBLIS-2D | deck mesh | | 22.94 | 0.89 | 0.25 |
 | BIBLIS-2D | 2 per deck node | | 3.34 | 0.09 | 0.10 |
 | BIBLIS-2D | 4 per deck node | | 0.75 | 0.10 | 0.10 |
@@ -246,6 +247,29 @@ The BIBLIS map was read from a reprint of Mueller and Weiss (1991), not the
 original. It prints one assembly as both 1.081 and 1.088; the solver gives
 1.0888. The table leaves that assembly out. Counting it as 1.081 makes the
 converged error 0.72%.
+
+The nodal kernels have settled at 0.4% by 4x4, so that is the difference
+between the converged solution and the published map.
+
+## Manufactured solution
+
+`python analytic/mms.py --side 100 4 --nodes 4 8 16 32 64`
+
+Two groups in a zero-flux cube, with 0.03 of the thermal removal of 0.08 1/cm
+scattering back into the fast group. Relative L2 flux error on the finest
+mesh, 64 nodes per side, and the order from 32:
+
+| side, cm | kappa^2 at 64 nodes | FDM | NEM | SANM |
+|---|---|---|---|---|
+| 100 | 4.9e-02 to 4.9e-01 | 3.49e-05 (2.00) | 2.78e-07 (4.22) | 2.74e-07 (4.17) |
+| 4 | 7.8e-05 to 7.8e-04 | 1.97e-04 (2.00) | 9.98e-08 (4.11) | 9.97e-08 (4.11) |
+| 1 | 4.9e-06 to 4.9e-05 | 2.01e-04 (2.00) | 9.66e-08 (4.11) | 9.65e-08 (4.11) |
+| 0.04 | 7.8e-09 to 7.8e-08 | 2.01e-04 (2.00) | 9.64e-08 (4.11) | 9.63e-08 (4.11) |
+
+A thin node does not disturb SANM: its error is NEM's to 0.2% on every mesh
+of the 0.04 cm cube. This problem is not a sharp test of the series, though.
+With the closed forms in its place the error is the same down to kappa^2 of
+about 1e-5, and 1.5 times larger at 32 nodes per side in the 0.04 cm cube.
 
 ## Colorset with absorber rods
 
