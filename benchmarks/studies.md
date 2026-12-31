@@ -295,6 +295,34 @@ the mean power and k = 1.13869.
 Two groups with discontinuity factors is the worst choice here, and eight
 groups with them the best.
 
+### More histories
+
+`openmc_colorset/run.py transport ... --particles 100000 --batches 150 --entropy pin`
+
+The same six seeds with 100 active batches of 100000 particles after 50
+inactive, 8.3 times the histories. OpenMC gives assembly A 1.2982 of the mean
+power and k = 1.13899.
+
+| groups | constants from | factors | power of A, % | power of B, % | k, pcm |
+|---|---|---|---|---|---|
+| 2 | colorset | none | -0.94 ± 0.02 | +1.74 ± 0.04 | -322 ± 39 |
+| 2 | colorset | ADF | +1.58 ± 0.02 | -2.92 ± 0.04 | +606 ± 38 |
+| 2 | isolated | none | +1.15 ± 0.03 | -2.13 ± 0.05 | +400 ± 49 |
+| 2 | isolated | ADF | +3.62 ± 0.03 | -6.69 ± 0.05 | +1328 ± 48 |
+| 8 | colorset | none | -2.50 ± 0.02 | +4.62 ± 0.03 | -882 ± 38 |
+| 8 | colorset | ADF | +0.22 ± 0.02 | -0.40 ± 0.04 | +89 ± 38 |
+| 8 | isolated | none | -1.96 ± 0.02 | +3.62 ± 0.04 | -919 ± 51 |
+| 8 | isolated | ADF | +0.74 ± 0.02 | -1.37 ± 0.04 | +59 ± 52 |
+
+Every value agrees with the shorter runs within their intervals, which shrink
+by 3 to 6 times for power and about 2 times for k. Eight groups with ADFs and colorset constants are now
+resolved from zero, +0.22 ± 0.02%. Isolated constants raise the power of A by
+2.04 ± 0.03 points in two groups and 0.52 ± 0.02 in eight, with ADFs.
+
+The source entropy on a mesh of one cell per pin is level in all 18 runs: the
+means of the two halves of the active batches differ by less than 0.001. At
+4x4 nodes the nodal solutions are within 1.4 pcm and 0.004% of 16x16.
+
 ### Without the rods
 
 `openmc_colorset/run.py transport ... --unrodded`
@@ -324,6 +352,81 @@ paired by seed, percentage points:
 | 8 | +0.549 ± 0.020 | +0.029 ± 0.037 |
 
 The environmental effect comes from the rods and not from the 600 K data.
+
+## Small core with a water reflector
+
+`openmc_colorset/core.py`
+
+Twelve A and nine rodded B assemblies of the colorset, a ring of water one
+assembly wide, vacuum outside, in two dimensions. Six seeds of 100000
+particles and 80 active batches; OpenMC gives k = 0.95935. Fuel constants
+come from the long runs of the isolated assemblies, or from the core itself.
+Water constants and reflector factors come from an assembly of A beside
+water. SANM at 8x8 nodes per assembly; in eight groups 4x4 is still 100 pcm
+off, and 16x16 is within 2 pcm.
+
+Assembly power, percent from OpenMC. Columns give the assembly type and its
+offset from the centre, in assemblies; A01 is next to the centre. The 95%
+intervals are at most 0.14:
+
+| groups | constants | factors | B00 | A01 | B02 | B11 | A12 | RMS | k, pcm |
+|---|---|---|---|---|---|---|---|---|---|
+| | OpenMC | | 0.9448 | 1.3949 | 0.6613 | 0.7677 | 1.0950 | | |
+| 2 | two-step | none | +0.6 | -3.2 | -1.1 | +2.6 | +1.4 | 2.1 | +3741 ± 25 |
+| 2 | two-step | fuel | -3.8 | +1.8 | -7.6 | -2.9 | +2.6 | 4.0 | +4475 ± 27 |
+| 2 | two-step | all | +4.8 | +9.1 | -9.3 | +1.0 | -3.9 | 6.3 | +2511 ± 22 |
+| 2 | core | none | +3.2 | -5.4 | +2.3 | +5.2 | +0.5 | 3.5 | +3259 ± 23 |
+| 2 | core | all | +7.5 | +6.5 | -6.0 | +3.7 | -4.4 | 5.3 | +1926 ± 19 |
+| 8 | two-step | none | +5.3 | -4.1 | +3.2 | +5.6 | -0.9 | 3.6 | +133 ± 23 |
+| 8 | two-step | fuel | +0.2 | +1.0 | -3.7 | -0.4 | +0.6 | 1.7 | +883 ± 27 |
+| 8 | two-step | all | +2.9 | +3.3 | -4.2 | +1.1 | -1.5 | 2.6 | +342 ± 24 |
+| 8 | core | none | +6.2 | -4.6 | +4.2 | +6.4 | -1.3 | 4.2 | +288 ± 21 |
+| 8 | core | all | +3.8 | +2.9 | -3.3 | +1.8 | -1.9 | 2.5 | +466 ± 20 |
+
+- Two groups miss k by 1900 to 4500 pcm. Eight groups bring that to 130 to
+  880 pcm.
+- The smallest k error, eight groups without factors, comes with powers 5.6%
+  off, so part of it is cancellation.
+- The best powers, 1.7% RMS, need the assembly factors in eight groups. The
+  reflector factors lower the k error but not the power error.
+- The water is hard on its own. Next to one A assembly, two groups are 6600
+  pcm high without factors and 2700 with them; eight groups 1400 and 300.
+  Raising the fast diffusion coefficient of the two-group core by 30% takes
+  its k error from 3700 to 700 pcm, which points at fast leakage.
+
+## Slab with anisotropic scattering
+
+`openmc_slab/run.py`
+
+Two homogeneous fuel and water mixtures, 10 cm each, reflected. Continuous
+energy OpenMC with six seeds of 100000 particles and 60 active batches. The
+multigroup solutions use the constants of the same run: discrete ordinates,
+exact in space, 16 directions a side, with scattering to P3; and diffusion.
+Differences are from the OpenMC run, intervals 95%, Student. The third column
+is paired and nearly free of the sampling error.
+
+| groups | scattering | power of A, % | from P3, points | k, pcm |
+|---|---|---|---|---|
+| 2 | P0, transport corrected | +1.34 ± 0.09 | +0.114 ± 0.001 | +43 ± 21 |
+| 2 | P0 | +3.80 ± 0.09 | +2.573 ± 0.031 | +105 ± 21 |
+| 2 | P1 | +1.21 ± 0.09 | -0.012 ± 0.000 | +39 ± 21 |
+| 2 | P3 | +1.22 ± 0.09 |  | +40 ± 21 |
+| 2 | diffusion | +1.25 ± 0.09 | +0.030 ± 0.001 | +40 ± 21 |
+| 8 | P0, transport corrected | +0.39 ± 0.12 | +0.188 ± 0.001 | +11 ± 21 |
+| 8 | P0 | +2.01 ± 0.12 | +1.802 ± 0.020 | +50 ± 21 |
+| 8 | P1 | +0.17 ± 0.12 | -0.033 ± 0.000 | +5 ± 21 |
+| 8 | P3 | +0.21 ± 0.12 |  | +6 ± 21 |
+| 8 | diffusion | +0.23 ± 0.12 | +0.027 ± 0.001 | +7 ± 21 |
+
+P1 is within 0.03 points of P3. Diffusion is 0.03 above P3 in both group
+structures, whereas isotropic scattering with the transport correction is 0.11
+and 0.19 above it. The error of the correction is thus larger than that of
+diffusion, and the two are not separated when it is taken as the transport
+reference. The gain from two to eight groups is 1.02 points with either P3 or
+diffusion.
+
+Multigroup OpenMC on the eight-group constants of the first seed agrees with
+the discrete ordinates k to -7 ± 12 pcm for P1 and -1 ± 14 pcm for P3, one sigma.
 
 ## Nodal iterations that fail
 

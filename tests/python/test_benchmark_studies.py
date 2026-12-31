@@ -33,6 +33,10 @@ mms = _load("analytic", "mms")
 study = _load("neacrp", "study")
 worths = _load("neacrp", "worth_study")
 colorset = _load("openmc_colorset", "run")
+slab = _load("openmc_slab", "run")
+sys.modules["run"] = colorset
+core = _load("openmc_colorset", "core")
+del sys.modules["run"]
 
 
 @pytest.mark.parametrize("case", ["A2", "B2", "C2"])
@@ -275,3 +279,87 @@ def test_the_committed_rodded_solution_is_reproduced(groups):
     solved = colorset.nodal(constants, factors)
     assert solved["k"] == pytest.approx(expected["k"], abs=1.0e-8)
     assert solved["power_a"] == pytest.approx(expected["power_a"], abs=1.0e-7)
+
+
+@pytest.fixture
+def slab_regions():
+    """Two media with linearly anisotropic scattering in two groups."""
+
+    def region(nu_fission):
+        isotropic = np.array([[0.40, 0.02], [0.001, 1.10]])
+        anisotropic = np.array([[0.15, 0.01], [0.0, 0.30]])
+        removal = np.array([0.01, 0.08])
+        total = removal + isotropic.sum(axis=1)
+        return {
+            "total": total.tolist(),
+            "D": (1.0 / (3.0 * (total - np.diag(anisotropic)))).tolist(),
+            "absorption": removal.tolist(),
+            "nu_fission": [0.005, nu_fission],
+            "kappa_fission": [0.005, nu_fission],
+            "chi": [1.0, 0.0],
+            "scatter": [
+                isotropic.tolist(),
+                anisotropic.tolist(),
+                np.zeros((2, 2)).tolist(),
+                np.zeros((2, 2)).tolist(),
+            ],
+        }
+
+    return [region(0.13), region(0.10)]
+
+
+def test_the_single_cosine_slab_is_the_converged_diffusion_solution(slab_regions):
+    exact = slab.slab(slab_regions, "diffusion", 1.0)
+    library = openndm.XSLibrary(2, 2)
+    for index, region in enumerate(slab_regions):
+        fields = {name: region[name] for name in colorset.FIELDS}
+        fields["scatter"] = region["scatter"][0]
+        library.set_composition(index, **fields)
+    library.finalize()
+    geometry = openndm.Geometry.from_lattice(
+        np.array([[[0, 1]]]),
+        pitch=(slab.HALF_WIDTH, 20.0, 20.0),
+        subdivide=(16, 1, 1),
+        boundaries=dict.fromkeys(colorset.FACES, "reflective"),
+    )
+    nodal = openndm.Model(
+        geometry,
+        library,
+        openndm.Settings(verbosity=0, k_tolerance=1e-11, inner_tolerance=1e-10),
+    ).solve()
+    power = nodal.power_lattice().reshape(2, 16).mean(axis=1)
+    assert nodal.k_eff == pytest.approx(exact["k"], abs=1.0e-7)
+    assert power[0] / power.mean() == pytest.approx(exact["power_a"], abs=1.0e-5)
+
+
+def test_absent_moments_leave_the_transport_solution_alone(slab_regions):
+    first = slab.slab(slab_regions, "P1", 1.0)
+    third = slab.slab(slab_regions, "P3", 1.0)
+    isotropic = slab.slab(slab_regions, "P0", 1.0)
+    assert third["k"] == pytest.approx(first["k"], abs=1.0e-10)
+    assert abs(first["power_a"] - isotropic["power_a"]) > 1.0e-3
+
+
+def test_the_reflector_factor_is_the_flux_ratio_at_the_interface():
+    diffusion, absorption, current = 0.5, 0.02, 0.3
+    constants = {"D": [diffusion], "absorption": [absorption], "scatter": [0.0]}
+    rate = math.sqrt(absorption / diffusion)
+    slope = diffusion * rate
+    depth = math.tanh(rate * colorset.WIDTH)
+    flux = current / slope * (slope + 0.5 * depth) / (slope * depth + 0.5)
+    factor = core.reflector_factors(constants, [current], [1.1 * flux])
+    assert factor == pytest.approx([1.1])
+
+
+def test_the_small_core_is_symmetric_and_feels_the_reflector_factor():
+    places = core.symmetric_positions()
+    assert sum(len(members) for members in places.values()) == 21
+    fuel = {"D": [1.0], "absorption": [0.02], "nu_fission": [0.03],
+            "kappa_fission": [0.03], "chi": [1.0], "scatter": [0.0]}
+    water = {**fuel, "nu_fission": [0.0], "kappa_fission": [0.0], "chi": [0.0]}
+    plain = core.solve_core([fuel, fuel], water, None, None)
+    unit = core.solve_core([fuel, fuel], water, None, np.ones(1))
+    leaky = core.solve_core([fuel, fuel], water, None, np.full(1, 0.5))
+    assert plain["powers"] == pytest.approx(plain["powers"].T, abs=1.0e-6)
+    assert unit["k"] == plain["k"]
+    assert abs(leaky["k"] - plain["k"]) > 1.0e-3

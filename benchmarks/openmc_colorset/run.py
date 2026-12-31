@@ -148,9 +148,18 @@ def group_libraries(geometry, domains, tallies):
 
 
 def transport(
-    problem: str, replicate: int, particles: int, batches: int, rodded: bool = True
+    problem: str,
+    replicate: int,
+    particles: int,
+    batches: int,
+    rodded: bool = True,
+    entropy_cells: int = 1,
 ) -> dict:
-    """One OpenMC run, reduced to what the nodal comparison needs."""
+    """One OpenMC run, reduced to what the nodal comparison needs.
+
+    ``entropy_cells`` is the number of source entropy cells on one assembly
+    side; ``PINS`` gives every pin its own.
+    """
     import openmc
     import openmc.mgxs
 
@@ -193,7 +202,13 @@ def transport(
         space=openmc.stats.Box(mesh.lower_left, mesh.upper_right),
         constraints={"fissionable": True},
     )
-    settings.entropy_mesh = mesh
+    entropy_mesh = openmc.RegularMesh()
+    entropy_mesh.lower_left = mesh.lower_left
+    entropy_mesh.upper_right = mesh.upper_right
+    entropy_mesh.dimension = [
+        count * entropy_cells for count in mesh.dimension[:2]
+    ] + [1]
+    settings.entropy_mesh = entropy_mesh
     power = openmc.Tally(name="assembly power")
     power.filters = [openmc.MeshFilter(mesh)]
     power.scores = ["kappa-fission"]
@@ -228,6 +243,7 @@ def transport(
                 "k": statepoint.keff.n,
                 "k_sigma": statepoint.keff.s,
                 "powers": (powers / powers.mean()).tolist(),
+                "entropy_mesh": [int(count) for count in entropy_mesh.dimension],
                 "entropy": statepoint.entropy.tolist(),
                 "k_generation": statepoint.k_generation.tolist(),
             }
@@ -377,6 +393,7 @@ def main() -> int:
     run.add_argument("--particles", type=int, default=20000)
     run.add_argument("--batches", type=int, default=90)
     run.add_argument("--unrodded", action="store_true")
+    run.add_argument("--entropy", choices=("assembly", "pin"), default="assembly")
     pair = commands.add_parser("solve")
     pair.add_argument("folder", type=Path)
     pair.add_argument("--output", type=Path)
@@ -389,6 +406,7 @@ def main() -> int:
             args.particles,
             args.batches,
             rodded=not args.unrodded,
+            entropy_cells=PINS if args.entropy == "pin" else 1,
         )
         args.output.parent.mkdir(parents=True, exist_ok=True)
         args.output.write_text(json.dumps(record) + "\n")

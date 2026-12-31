@@ -18,6 +18,11 @@ All notable changes to OpenNDM are recorded here. The format follows
 - C2 on 34 and 66 layers, and assembly peaking factors at full power.
 - The failing tip meshes with flat axial leakage and with relaxed interior
   corrections, from a patched solver kept with the records.
+- `openmc_slab/run.py`: P1 and P3 scattering in a two-region slab.
+- `openmc_colorset/core.py`: a small core with a water reflector and vacuum
+  boundary.
+- The rodded colorset with 8.3 times the histories. `run.py --entropy pin`
+  resolves the source entropy by pin.
 
 ## [0.6.0] - 2026-12-30
 
