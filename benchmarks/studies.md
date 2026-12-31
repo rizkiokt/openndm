@@ -25,6 +25,18 @@ and 66 layer meshes put a plane at every rod tip and split evenly between.
 | B2 | 34 | 1186.08 | 546.63 | 1581.4 | 2.128 | 36.38 | 100.40 |
 | B2 | 66 | 1185.80 | 546.60 | 1581.7 | 2.127 | 36.57 | 100.69 |
 | C2 | 16 | 1157.22 | 550.69 | 1735.9 | 2.320 | 51.40 | 81.33 |
+| C2 | 34 | 1158.86 | 549.02 | 1699.4 | 2.269 | 50.97 | 80.00 |
+| C2 | 66 | 1158.54 | 548.99 | 1700.9 | 2.273 | 51.17 | 80.10 |
+
+Peaking of whole assemblies in the initial states, against PANTHER 1993. The
+last column averages over the deck's 16 layers before taking the maximum.
+
+| case | layers | F_xy | 1993 | F_Q | F_Q, deck layers | 1993 |
+|---|---|---|---|---|---|---|
+| A2, C2 | 16 | 1.1967 | 1.198 | 2.297 | 2.297 | 2.221 |
+| B2 | 16 | 1.1734 | 1.170 | 2.166 | 2.166 | 2.109 |
+| C2 | 34 | 1.1976 | 1.198 | 2.244 | 2.211 | 2.221 |
+| C2 | 66 | 1.1978 | 1.198 | 2.248 | 2.207 | 2.221 |
 
 A2 is the same to every digit shown with 10, 20, 40 and 80 pellet rings.
 Final power at fixed boron on 16 layers: A2 1.03722, B2 1.03932, C2 1.03335.
@@ -40,6 +52,8 @@ Ejection over 0.1 s, 5 ms steps to 0.2 s and then 50 ms, fully implicit:
 | B2 | 34 | 1.06659 | 1.06544 | 0.250 | 1.04037 | 555.55 |
 | B2 | 66 | 1.06693 | 1.06572 | 0.250 | 1.04050 | 555.56 |
 | C2 | 16 | 1.07815 | 1.07554 | 0.100 | 1.03216 | 558.78 |
+| C2 | 34 | 1.07668 | 1.07467 | 0.100 | 1.03209 | 557.06 |
+| C2 | 66 | 1.07696 | 1.07491 | 0.100 | 1.03214 | 557.04 |
 
 PANTHER gives a peak of 1.080 at 0.100 s (1993) and 1.083 at 0.095 s (1997)
 for A2, 1.063 at 0.120 s and 1.064 at 0.100 s for B2, and 1.071 at 0.100 s and
@@ -85,6 +99,48 @@ banks at step 0, it adds 0.04 ppm and 0.08 pcm of worth.
 
 With the coolant held, the B2 power settles at 1.0480 after 5 s instead of
 1.0370, and its peak is at 0.55 s.
+
+### What sets the frozen worth
+
+`python neacrp/worth_study.py fields kernels importance --case A2`
+
+Frozen worth, pcm, with each kernel on the thermal fields SANM converges to at
+its own critical boron on that mesh:
+
+| case | radial | layers | tip planes | FDM | NEM | SANM |
+|---|---|---|---|---|---|---|
+| A2 | 2x2 | 16 | no | 33.40 | 60.37 | 53.71 |
+| A2 | 4x4 | 16 | no | 45.50 | 61.16 | 53.69 |
+| A2 | 2x2 | 32 | no | 32.55 | 53.62 | 53.95 |
+| A2 | 4x4 | 32 | no | 44.42 | 54.35 | 53.94 |
+| A2 | 2x2 | 64 | no | 33.00 | 53.41 | 54.36 |
+| A2 | 2x2 | 34 | yes | 32.36 | 53.43 | 53.77 |
+| A2 | 2x2 | 66 | yes | 32.69 | 53.00 | 53.94 |
+| B2 | 2x2 | 16 | no | 40.12 | 40.07 | 31.46 |
+| B2 | 4x4 | 16 | no | 36.05 | 39.68 | 31.48 |
+| B2 | 2x2 | 32 | no | 43.96 | 37.49 | 36.37 |
+| B2 | 2x2 | 64 | no | 45.30 | 37.68 | 37.17 |
+| B2 | 2x2 | 34 | yes | 43.87 | 37.63 | 36.38 |
+| B2 | 2x2 | 66 | yes | 44.46 | 37.07 | 36.57 |
+
+Frozen worth, pcm, base mesh, SANM, with thermal fields replaced by their fuel
+average at the same boron:
+
+| case | converged | uniform Doppler | uniform moderator | both uniform |
+|---|---|---|---|---|
+| A2 | 53.71 | 37.68 | 138.02 | 90.62 |
+| B2 | 31.46 | 15.42 | 113.09 | 56.02 |
+
+Ejection with the thermal fields held, base mesh, 2.5 ms steps. Neutron
+production over its initial value at 0.1 s, plain and weighted with the
+initial fast adjoint flux:
+
+| case | coupling | total | weighted |
+|---|---|---|---|
+| A2 | held | 1.0902 | 1.0793 |
+| A2 | updated | 1.0858 | 1.0752 |
+| B2 | held | 1.0624 | 1.0443 |
+| B2 | updated | 1.0598 | 1.0420 |
 
 ## NEACRP ejections from zero power
 
@@ -132,11 +188,40 @@ original.
   heat gives 0.745, 1.324 and 2.071 at 5 ms, and a coolant held at its initial
   state 1.642, 2.944 and 5.933. Directly deposited heat, 1.9% of the power,
   thins the coolant at once if nothing stores it.
+- With 2x2 thermal channels per assembly, as PANTHER 1993 had, every peak falls
+  towards PANTHER 1997, by 1.4%, 2.0% and 2.9%. 32 even layers raise A1 and
+  C1 by 1.8% and 0.3% and lower B1 by 0.3%.
+- The cladding surface stays below saturation, 344.8 C, in every run of the
+  table below, and is under 291 C at the power peak. At full power it does not:
+  it reaches 356 C in C2, so subcooled boiling is possible there.
 - 40 pellet rings instead of 10 move the A1 peak by 0.1%.
 - 4x4 nodes per assembly or 34 layers move the A1 worth by less than 1 pcm.
 - The coupling must be updated. After the A1 ejection and without feedback the
   power grows at 28.01 1/s updated and 60.9 1/s held, against 27.98 1/s from
   the static solver.
+
+One change at a time, 1.25 ms steps, updated. The excess is over the PANTHER
+1997 peak of 1.27, 2.32 and 4.41:
+
+| case | change | peak | excess, % | time, s | 5 s power | 5 s Doppler, C | highest cladding surface, C |
+|---|---|---|---|---|---|---|---|
+| A1 | none | 1.3242 | 4.3 | 0.534 | 0.1984 | 325.88 | |
+| A1 | 2x2 channels | 1.3062 | 2.9 | 0.534 | 0.1959 | 325.37 | 317.4 |
+| A1 | 32 even layers | 1.3485 | 6.2 | 0.534 | 0.1999 | 326.18 | 317.9 |
+| B1 | none | 2.3780 | 2.5 | 0.524 | 0.3238 | 351.90 | |
+| B1 | 2x2 channels | 2.3305 | 0.5 | 0.524 | 0.3174 | 350.59 | 309.1 |
+| B1 | 32 even layers | 2.3717 | 2.2 | 0.529 | 0.3258 | 352.24 | 309.4 |
+| C1 | none | 4.6961 | 6.5 | 0.266 | 0.1490 | 317.18 | 322.4 |
+| C1 | 2x2 channels | 4.5602 | 3.4 | 0.265 | 0.1451 | 316.34 | 323.0 |
+| C1 | 32 even layers | 4.7125 | 6.9 | 0.268 | 0.1501 | 317.37 | 322.5 |
+| C1 | upwind coolant enthalpy | 4.6997 | 6.6 | 0.266 | 0.1415 | 315.93 | 322.2 |
+
+Upwind enthalpy, `--coolant upwind`, gives a layer its outlet value instead of
+the mean of inlet and outlet. The peak comes before the coolant heats up and
+does not notice; the power at 5 s does. `enthalpy_history` holds the axial
+profiles; they are smooth with either form, so the mean does not hide an
+oscillation from layer to layer. `cladding_history` holds the hottest cladding
+surface and its place at every step.
 
 ## Assembly power
 
@@ -240,6 +325,25 @@ mesh without redistributing the layers. Cold start, 2000 outers at most.
   that converge as well.
 - Lowering the limit to 1 rescues none of the three.
 
+Two changes to the iteration, tried on the same meshes with a patched solver,
+`results/b7_iteration_study.patch`. Flat leakage drops the quadratic axial
+shape. Relaxation takes that share of each new interior correction. Outers to
+converge, or how it failed:
+
+| case | mesh | as is | flat axial leakage | relaxed 0.5 | 0.2 | 0.1 | flat, relaxed 0.5 |
+|---|---|---|---|---|---|---|---|
+| A2, NEM | 34, tips added | stalls | breaks down, 139 | 51 | 54 | 103 | 45 |
+| B2, NEM | 18, tips added | breaks down, 19 | 94 | 48 | 58 | 109 | 48 |
+| A2, SANM | 66, tips added | stalls | stalls | 56 | 63 | 123 | 47 |
+| A2, NEM | 34, redistributed | 54 | 45 | 51 | 57 | 105 | 51 |
+| B2, NEM | 16, deck | 47 | 48 | 38 | 58 | 102 | 47 |
+
+The third is from the hot zero power fields, the rest from the coupled ones.
+Taking half of each new correction makes all three converge in about 50
+outers, and leaves the eigenvalue of the meshes that already did within
+0.01 pcm. The failure is thus an unstable iteration and not a missing
+solution. The leakage shape alone does not explain it.
+
 ## Timing
 
 `python timing.py --threads 1`
@@ -253,9 +357,9 @@ without start-up.
 | IAEA-3D, SANM, 2x2, 10 cm layers | 230 outers | 5.39 | 2.37 | 58 |
 | LMW, 60 s at 0.25 s, held | 369214 | 131.8 | 98.2 | 55 |
 | NEACRP A2 boron search | 58 thermal | 11.9 | 7.6 | 60 |
-| NEACRP A2 ejection, 5 s, updated | 53836 | 92.8 | 80.0 | 63 |
+| NEACRP A2 ejection, 5 s, updated | 53276 | 73.9 | 60.9 | 64 |
 
 Eight threads buy 2.3 times on the static solve and 1.2 to 1.6 on the rest.
-The ejection was timed before the coolant stored heat; its iteration count is
-within 1% of the present one. The `wall_s` of the other records was taken with several jobs running and is
+The ejection was timed again at 0.6.0, the others at an earlier revision. The
+`wall_s` of the other records was taken with several jobs running and is
 not a timing.

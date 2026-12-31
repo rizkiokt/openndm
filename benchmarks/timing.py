@@ -19,6 +19,8 @@ import sys
 import tempfile
 from pathlib import Path
 
+from common import solver_revision
+
 HERE = Path(__file__).resolve().parent
 
 COMMANDS = {
@@ -74,15 +76,17 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--threads", type=int, required=True)
     parser.add_argument("--repeats", type=int, default=5)
+    parser.add_argument("--case", nargs="+", choices=tuple(COMMANDS), default=COMMANDS)
     parser.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()
 
-    runs = {case: [] for case in COMMANDS}
+    runs = {case: [] for case in args.case}
     for _ in range(args.repeats):
         for case, done in runs.items():
             done.append(run_once(case, args.threads))
     record = {
         "threads": args.threads,
+        "solver_revision": solver_revision(),
         "processor": platform.processor(),
         "cases": {
             case: {

@@ -1,0 +1,42 @@
+{
+ "threads": 8,
+ "solver_revision": "bd03cc35dc088f295f84d3d7d0e5244ec72f35bc",
+ "processor": "",
+ "cases": {
+  "NEACRP A2 ejection, 5 s": {
+   "median_wall_s": 60.87073779801722,
+   "runs": [
+    {
+     "wall_s": 61.71652043500217,
+     "iterations": 53276,
+     "peak_memory_MB": 63.8984375,
+     "load_before": 5.375
+    },
+    {
+     "wall_s": 61.799665868020384,
+     "iterations": 53276,
+     "peak_memory_MB": 64.1953125,
+     "load_before": 4.29833984375
+    },
+    {
+     "wall_s": 60.87073779801722,
+     "iterations": 53276,
+     "peak_memory_MB": 63.4921875,
+     "load_before": 5.451171875
+    },
+    {
+     "wall_s": 60.40932657098165,
+     "iterations": 53276,
+     "peak_memory_MB": 63.87890625,
+     "load_before": 6.36083984375
+    },
+    {
+     "wall_s": 60.46504977098084,
+     "iterations": 53276,
+     "peak_memory_MB": 63.8515625,
+     "load_before": 4.35791015625
+    }
+   ]
+  }
+ }
+}

@@ -1,0 +1,164 @@
+diff --git a/benchmarks/neacrp/iteration_study.py b/benchmarks/neacrp/iteration_study.py
+new file mode 100644
+index 0000000..95710a8
+--- /dev/null
++++ b/benchmarks/neacrp/iteration_study.py
+@@ -0,0 +1,56 @@
++#!/usr/bin/env python3
++"""Failing tip meshes with flat axial leakage or relaxed interior corrections.
++
++Needs the solver this patch builds. The thermal state comes from the unchanged
++iteration; the switches apply only to the solves that are sampled.
++
++Run with ``python iteration_study.py A2 inserted 2 nem 1158.8 coupled out.json``.
++"""
++
++from __future__ import annotations
++
++import json
++import os
++import sys
++from pathlib import Path
++
++from coupling_study import sample
++from study import Core, Options
++
++VARIANTS = ((0, 1.0), (1, 1.0), (0, 0.5), (0, 0.2), (0, 0.1), (1, 0.5))
++"""Flat axial leakage or not, and the relaxation of the interior corrections."""
++
++STOPS = (10, 20, 100, 500, 2000)
++
++
++def main() -> int:
++    case, mesh, split, kernel, boron, state, output = sys.argv[1:]
++    core = Core(Options(case, mesh=mesh, split=int(split)))
++    core.ppm = float(boron)
++    core.write_library()
++    if state == "coupled":
++        core.coupled()
++    runs = []
++    for flat, relaxation in VARIANTS:
++        os.environ["STUDY_FLAT_AXIAL"] = str(flat)
++        os.environ["STUDY_RELAXATION"] = str(relaxation)
++        run = sample(core, kernel, 10.0, STOPS)
++        run.update(flat_axial_leakage=bool(flat), relaxation=relaxation)
++        runs.append(run)
++    record = {
++        "case": case,
++        "mesh": mesh,
++        "split": int(split),
++        "kernel": kernel,
++        "boron_ppm": float(boron),
++        "state": state,
++        "fuel_layers": core.fuel_layers,
++        "thinnest_layer_cm": min(core.widths),
++        "runs": runs,
++    }
++    Path(output).write_text(json.dumps(record, indent=1) + "\n")
++    return 0
++
++
++if __name__ == "__main__":
++    raise SystemExit(main())
+diff --git a/src/cmfd.cpp b/src/cmfd.cpp
+index 0a05bb7..256f713 100644
+--- a/src/cmfd.cpp
++++ b/src/cmfd.cpp
+@@ -10,10 +10,22 @@
+ #include <omp.h>
+ #endif
+ 
++#include <cstdlib>
++
+ namespace openndm {
+ 
+ namespace {
+ 
++double study_value(const char* name, double fallback)
++{
++  const char* text = std::getenv(name);
++  return text ? std::atof(text) : fallback;
++}
++
++}
++
++namespace {
++
+ //! Fraction of the removal term a Wielandt shift is never allowed to consume.
+ //!
+ //! The cap it produces is derived in docs/theory.md section 4.1.
+@@ -393,6 +405,8 @@ double CmfdSystem::nodal_update(const Kernel& kernel,
+     const std::vector<double>& flux, double k_eff, const Settings& s,
+     const std::vector<double>* external)
+ {
++  const bool flat_axial = study_value("STUDY_FLAT_AXIAL", 0.0) > 0.0;
++  const double relaxation = study_value("STUDY_RELAXATION", 1.0);
+   if (kernel.is_finite_difference()) return 0.0;
+   compute_currents(flux, current_);
+ 
+@@ -482,6 +496,16 @@ double CmfdSystem::nodal_update(const Kernel& kernel,
+             leakage_[(static_cast<std::size_t>(R) * n_axes + la) * G + g];
+         tl_hi[static_cast<std::size_t>(2) * G + g] =
+             leakage_[(static_cast<std::size_t>(next) * n_axes + la) * G + g];
++        if (flat_axial && a == 2) {
++          tl_lo[static_cast<std::size_t>(g)] =
++              tl_lo[static_cast<std::size_t>(G) + g];
++          tl_lo[static_cast<std::size_t>(2 * G) + g] =
++              tl_lo[static_cast<std::size_t>(G) + g];
++          tl_hi[static_cast<std::size_t>(g)] =
++              tl_hi[static_cast<std::size_t>(G) + g];
++          tl_hi[static_cast<std::size_t>(2 * G) + g] =
++              tl_hi[static_cast<std::size_t>(G) + g];
++        }
+         adf_lo[static_cast<std::size_t>(g)] = xs_.adf_value(
+             nl.composition, rotated_face(2 * a + 1, nl.rotation), g);
+         adf_hi[static_cast<std::size_t>(g)] = xs_.adf_value(
+@@ -548,6 +572,7 @@ double CmfdSystem::nodal_update(const Kernel& kernel,
+             sum;
+         const double limit = s.dhat_limit * dtilde_[idx];
+         dh = std::max(-limit, std::min(limit, dh));
++        dh = dhat_[idx] + relaxation * (dh - dhat_[idx]);
+         local_change =
+             std::max(local_change, std::abs(dh - dhat_[idx]) / (dtilde_[idx]));
+         dhat_[idx] = dh;
+@@ -569,6 +594,7 @@ double CmfdSystem::boundary_update(const Kernel& kernel,
+     const std::vector<double>& flux, double k_eff, const Settings& s,
+     const std::vector<double>* external)
+ {
++  const bool flat_axial = study_value("STUDY_FLAT_AXIAL", 0.0) > 0.0;
+   const int G = n_groups_;
+   const int n_axes = geom_.n_axes();
+   const int ns = geom_.n_surfaces();
+@@ -624,6 +650,10 @@ double CmfdSystem::boundary_update(const Kernel& kernel,
+             leakage_[(static_cast<std::size_t>(N) * n_axes + la) * G + g];
+         tl[static_cast<std::size_t>(2 * G) + gg] =
+             leakage_[(static_cast<std::size_t>(hi_node) * n_axes + la) * G + g];
++        if (flat_axial && a == 2) {
++          tl[gg] = tl[static_cast<std::size_t>(G) + gg];
++          tl[static_cast<std::size_t>(2 * G) + gg] = tl[gg];
++        }
+         gamma[gg] = boundary_gamma(surf, g,
+             xs_.adf_value(
+                 node.composition, rotated_face(face, node.rotation), g));
+diff --git a/src/kernel_common.h b/src/kernel_common.h
+index 8ff9dcd..8565390 100644
+--- a/src/kernel_common.h
++++ b/src/kernel_common.h
+@@ -15,6 +15,7 @@
+ 
+ #include <array>
+ #include <cmath>
++#include <cstdlib>
+ 
+ namespace openndm::detail {
+ 
+@@ -104,7 +105,8 @@ struct AnalyticBasis {
+   //! Build the basis for a signed \f$\kappa^2\f$, zero included.
+   static AnalyticBasis make(double k2)
+   {
+-    return std::abs(k2) < kSeriesLimit ? from_series(k2) : from_functions(k2);
++    static const bool closed = std::getenv("STUDY_CLOSED_FORMS") != nullptr;
++    return !closed && std::abs(k2) < kSeriesLimit ? from_series(k2) : from_functions(k2);
+   }
+ 
+   //! Closed forms, accurate away from \f$\kappa^2 = 0\f$.
