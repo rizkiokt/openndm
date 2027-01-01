@@ -3,14 +3,14 @@
 # without a deliberate bump, which is the same reasoning the linters are
 # pinned under in CI.
 sphinx==8.1.3
-sphinx-rtd-theme==3.1.0
+sphinx-rtd-theme==3.1.1
 sphinx-copybutton==0.5.2
 # The [linkify] extra pulls linkify-it-py, which myst_enable_extensions
 # = [... "linkify"] needs at parse time. Without it the build dies with
 # "Linkify enabled but not installed" — and it is easy to miss locally,
 # because any Anaconda-adjacent environment already has it.
 myst-parser[linkify]==4.0.1
-linkify-it-py==2.2.0
+linkify-it-py==2.2.3
 nbsphinx==0.9.8
 # The notebooks declare pygments_lexer: ipython3, and that lexer is
 # registered by IPython rather than by Pygments itself. nbsphinx does not
